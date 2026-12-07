@@ -1,0 +1,219 @@
+import asyncio
+import time
+from unittest.mock import AsyncMock
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from service.app import main
+from service.app.rooms import Room, pack, unpack
+from service.app.vision import decode
+
+
+@pytest.fixture
+def client():
+    with TestClient(main.app, base_url=main.ORIGIN, headers={"origin": main.ORIGIN}) as client:
+        yield client
+
+
+def create(client):
+    result = client.post(main.base, json={"mode": "live"})
+    assert result.status_code == 201
+    return result.json(), main.base + "/" + result.json()["room"]
+
+
+def connect(client, url, **kwargs):
+    return client.websocket_connect(
+        main.ORIGIN.replace("http", "ws", 1) + url + "/stream", **kwargs
+    )
+
+
+def hello(ws, secret):
+    ws.send_json(dict(type="hello", v=1, token=secret))
+    return ws.receive_json()
+
+
+def test_origin_grants_and_expiry(client):
+    assert (
+        client.post(main.base, headers={"origin": "https://wrong.example"}, json={}).status_code
+        == 403
+    )
+    data, url = create(client)
+    assert "no-store" in client.get("/api/v1/health").headers["cache-control"]
+    auth = {"Authorization": "Bearer " + data["host"]}
+    assert client.delete(url).status_code == 401
+    with pytest.raises(WebSocketDisconnect):
+        with connect(client, url, headers={"origin": "https://wrong.example"}):
+            pytest.fail("Wrong origin accepted")
+    with connect(client, url) as ws, pytest.raises(WebSocketDisconnect):
+        hello(ws, "invalid")
+    fresh = client.post(url + "/invites", headers=auth).json()["invite"]
+    assert client.post(url + "/claim", json={"invite": data["invite"]}).status_code == 401
+    room = main.rooms[data["room"]]
+    room.invite_until = time.monotonic() - 1
+    assert client.post(url + "/claim", json={"invite": fresh}).status_code == 410
+    fresh = client.post(url + "/invites", headers=auth).json()["invite"]
+    camera = client.post(url + "/claim", json={"invite": fresh}).json()["camera"]
+    assert client.post(url + "/claim", json={"invite": fresh}).status_code == 401
+    assert client.delete(url, headers={"Authorization": "Bearer " + camera}).status_code == 401
+    assert client.delete(url + "/camera", headers=auth).status_code == 204
+    with connect(client, url) as ws, pytest.raises(WebSocketDisconnect):
+        hello(ws, camera)
+    assert client.delete(url, headers=auth).status_code == 204
+    assert not main.rooms
+
+
+def test_capture_barriers(client):
+    data, url = create(client)
+    secret = client.post(url + "/claim", json={"invite": data["invite"]}).json()["camera"]
+    with connect(client, url) as host, connect(client, url) as phone:
+        hello(host, data["host"])
+        state = hello(phone, secret)
+        host.receive_json()
+        phone.send_json(dict(type="arm", epoch=state["epoch"], group="x", calibration=None))
+        assert phone.receive_json()["type"] == "error"
+        sheet = np.full((480, 640), 250, np.uint8)
+        points = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+        for x, y in points:
+            cv2.circle(sheet, (round(x * 640), round(y * 480)), 9, 0, -1)
+
+        def frame(seq, kind="frame"):
+            time.sleep(0.21)  # Match the phone cadence and stay below the transport rate limit.
+            binding = (
+                {}
+                if kind == "freeze"
+                else {k: state[k] for k in ("group", "baseline", "calibration")}
+            )
+            return pack(
+                dict(type=kind, seq=seq, epoch=state["epoch"], width=640, height=480, **binding),
+                cv2.imencode(".jpg", sheet)[1].tobytes(),
+            )
+
+        phone.send_bytes(frame(1, "freeze"))
+        state = phone.receive_json()
+        assert len(state["suggestion"]) == 4
+        assert host.receive_json()["sample"] is None
+        phone.receive_json()
+        command = dict(type="calibrate", epoch=state["epoch"], points=points, aspect=None)
+        phone.send_json(dict(**command, sample="stale"))
+        assert phone.receive_json()["type"] == "error"
+        phone.send_json(dict(**command, sample=state["sample"]))
+        assert unpack(phone.receive_bytes())[0]["type"] == "preview"
+        state = phone.receive_json()
+        host.receive_json()
+        phone.send_json(dict(type="confirm", epoch=state["epoch"], sample=state["sample"]))
+        state = phone.receive_json()
+        host.receive_json()
+        host.send_json(
+            dict(type="arm", epoch=state["epoch"], group="one", calibration=state["calibration"])
+        )
+        state = phone.receive_json()
+        host.receive_json()
+        # Lose a corner before the baseline. The first recovered frame must
+        # never be interpreted as writing against a missing reference.
+        sheet[:90, :100] = 255
+        phone.send_bytes(frame(2))
+        state = phone.receive_json()
+        assert state["state"] == "hold" and state["baseline"] is None
+        host.receive_json()
+        assert phone.receive_json()["tracking"] is False
+        cv2.circle(sheet, (64, 48), 9, 0, -1)
+        phone.send_bytes(frame(3))
+        assert phone.receive_json()["type"] == "receipt"
+        phone.send_bytes(frame(4))
+        state = phone.receive_json()
+        assert host.receive_json()["state"] == "live"
+        phone.receive_json()
+        cv2.circle(sheet, (320, 240), 4, 0, -1)
+        phone.send_bytes(frame(5))
+        state = phone.receive_json()
+        assert state["hasInk"] and host.receive_json()["hasInk"]
+        header, png = unpack(host.receive_bytes())
+        assert header["group"] == "one" and header["rev"] == 1
+        assert cv2.imdecode(np.frombuffer(png, np.uint8), -1)[330, 440, 3] == 255
+        assert phone.receive_json()["processingMs"] >= 0
+        stale = frame(20)
+        sheet[:90, :100] = 255
+        phone.send_bytes(frame(6))
+        assert host.receive_json()["state"] == "hold"
+        state = phone.receive_json()
+        original = state["baseline"]
+        assert phone.receive_json()["tracking"] is False
+        # A prolonged obstruction must never count as protocol abuse.
+        for seq in range(7, 14):
+            phone.send_bytes(frame(seq))
+            assert phone.receive_json()["tracking"] is False
+        cv2.circle(sheet, (64, 48), 9, 0, -1)
+        cv2.line(sheet, (350, 240), (400, 240), 0, 4)
+        phone.send_bytes(frame(14))
+        assert phone.receive_json()["type"] == "receipt"
+        phone.send_bytes(frame(15))
+        state = phone.receive_json()
+        assert state["state"] == "live" and state["baseline"] == original
+        assert host.receive_json()["group"] == "one"
+        header, png = unpack(host.receive_bytes())
+        assert header["rev"] == 2 and header["baseline"] == original
+        assert cv2.imdecode(np.frombuffer(png, np.uint8), -1)[330, 520, 3] == 255
+        assert len(phone.receive_json()["outline"]) == 4
+        host.send_json(dict(type="finish", group="one", epoch=state["epoch"]))
+        assert host.receive_json()["group"] is None
+        phone.receive_json()
+        phone.send_bytes(stale)
+        assert phone.receive_json()["type"] == "error"
+
+
+def test_media_limits():
+    jpeg = cv2.imencode(".jpg", np.zeros((20, 20), np.uint8))[1].tobytes()
+    for payload, width, height in [
+        (jpeg, 21, 20),
+        (jpeg[:-4], 20, 20),
+        (b"bad", 20, 20),
+        (jpeg, 2000, 2000),
+    ]:
+        with pytest.raises(ValueError):
+            decode(payload, width, height)
+    for payload in [b"bad", pack({}, b"x" * 1048577), pack({"huge": "x" * 2048}, jpeg)]:
+        with pytest.raises(ValueError):
+            unpack(payload)
+
+
+def test_finish_during_processing_drops_old_result(monkeypatch):
+    async def scenario():
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def delayed(*args):
+            started.set()
+            await release.wait()
+            return b"obsolete"
+
+        monkeypatch.setattr(asyncio, "to_thread", delayed)
+        room = Room("host")
+        phone, host = AsyncMock(), AsyncMock()
+        room.sockets.update(camera=phone, host=host)
+        room.calibration, room.group, room.baseline = "sheet", "old", "first"
+        room.transition("live")
+        header = dict(
+            type="frame",
+            seq=1,
+            epoch=room.epoch,
+            width=800,
+            height=600,
+            group="old",
+            calibration="sheet",
+            baseline="first",
+        )
+        job = asyncio.create_task(room.frame(phone, pack(header, b"jpeg")))
+        await started.wait()
+        await room.command("host", host, dict(type="finish", group="old", epoch=room.epoch))
+        await room.command(
+            "host", host, dict(type="arm", group="new", calibration="sheet", epoch=room.epoch)
+        )
+        release.set()
+        await job
+        host.send_bytes.assert_not_awaited()
+        assert room.group == "new" and room.rev == 0
+
+    asyncio.run(scenario())

@@ -1,0 +1,32 @@
+{
+  "name": "paperpilot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18 <23"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && vite build web",
+    "start": "uv run --locked python -m service.app.main",
+    "test": "uv run --locked pytest && vitest run web/src",
+    "smoke": "playwright test",
+    "check": "npm run build && npm test && npm run smoke"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "qrcode.react": "4.2.0",
+    "pdfjs-dist": "6.5.438",
+    "lucide-react": "1.88.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@playwright/test": "1.65.2",
+    "@axe-core/playwright": "4.14.1",
+    "@types/node": "22.20.7"
+  }
+}
