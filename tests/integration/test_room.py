@@ -124,11 +124,15 @@ def test_capture_barriers(client):
         phone.send_bytes(frame(3))
         assert phone.receive_json()["type"] == "receipt"
         phone.send_bytes(frame(4))
+        assert phone.receive_json()["type"] == "receipt"
+        phone.send_bytes(frame(5))
         state = phone.receive_json()
         assert host.receive_json()["state"] == "live"
         phone.receive_json()
         cv2.circle(sheet, (320, 240), 4, 0, -1)
-        phone.send_bytes(frame(5))
+        phone.send_bytes(frame(6))
+        assert phone.receive_json()["type"] == "receipt"
+        phone.send_bytes(frame(7))
         state = phone.receive_json()
         assert state["hasInk"] and host.receive_json()["hasInk"]
         header, png = unpack(host.receive_bytes())
@@ -137,27 +141,41 @@ def test_capture_barriers(client):
         assert phone.receive_json()["processingMs"] >= 0
         stale = frame(20)
         sheet[:90, :100] = 255
-        phone.send_bytes(frame(6))
+        sheet[:90, -100:] = 255
+        phone.send_bytes(frame(8))
         assert host.receive_json()["state"] == "hold"
         state = phone.receive_json()
         original = state["baseline"]
         assert phone.receive_json()["tracking"] is False
         # A prolonged obstruction must never count as protocol abuse.
-        for seq in range(7, 14):
+        for seq in range(9, 14):
             phone.send_bytes(frame(seq))
             assert phone.receive_json()["tracking"] is False
         cv2.circle(sheet, (64, 48), 9, 0, -1)
+        cv2.circle(sheet, (576, 48), 9, 0, -1)
+        sheet[225:255, 305:335] = 230
         cv2.line(sheet, (350, 240), (400, 240), 0, 4)
         phone.send_bytes(frame(14))
         assert phone.receive_json()["type"] == "receipt"
         phone.send_bytes(frame(15))
+        assert phone.receive_json()["type"] == "receipt"
+        phone.send_bytes(frame(16))
         state = phone.receive_json()
         assert state["state"] == "live" and state["baseline"] == original
         assert host.receive_json()["group"] == "one"
         header, png = unpack(host.receive_bytes())
         assert header["rev"] == 2 and header["baseline"] == original
-        assert cv2.imdecode(np.frombuffer(png, np.uint8), -1)[330, 520, 3] == 255
+        alpha = cv2.imdecode(np.frombuffer(png, np.uint8), -1)[:, :, 3]
+        assert alpha[330, 520] == alpha[330, 440] == 255
         assert len(phone.receive_json()["outline"]) == 4
+        # A prolonged gap needs a human identity check before the old mapping is reused.
+        main.rooms[data["room"]].lost_at = time.monotonic() - 10
+        phone.send_bytes(frame(17))
+        state = host.receive_json()
+        assert state["state"] == phone.receive_json()["state"] == "verify"
+        host.send_json(dict(type="sameSheet", group="one", epoch=state["epoch"]))
+        state = host.receive_json()
+        assert state["state"] == phone.receive_json()["state"] == "hold"
         host.send_json(dict(type="finish", group="one", epoch=state["epoch"]))
         assert host.receive_json()["group"] is None
         phone.receive_json()
@@ -180,7 +198,8 @@ def test_media_limits():
             unpack(payload)
 
 
-def test_finish_during_processing_drops_old_result(monkeypatch):
+@pytest.mark.parametrize("boundary", ["finish", "pause", "revoke"])
+def test_boundary_during_processing_drops_old_result(monkeypatch, boundary):
     async def scenario():
         started, release = asyncio.Event(), asyncio.Event()
 
@@ -207,13 +226,22 @@ def test_finish_during_processing_drops_old_result(monkeypatch):
         )
         job = asyncio.create_task(room.frame(phone, pack(header, b"jpeg")))
         await started.wait()
-        await room.command("host", host, dict(type="finish", group="old", epoch=room.epoch))
-        await room.command(
-            "host", host, dict(type="arm", group="new", calibration="sheet", epoch=room.epoch)
-        )
+        if boundary == "revoke":
+            await main.revoke(room)
+        else:
+            await room.command("host", host, dict(type=boundary, group="old", epoch=room.epoch))
+            if boundary == "finish":
+                await room.command(
+                    "host", host, dict(type="arm", group="new", calibration="sheet", epoch=room.epoch)
+                )
+            else:
+                assert room.stage == "paused"
+                await room.command("camera", phone, dict(type="resume", group="old", epoch=room.epoch))
+                assert room.stage == "hold" and room.baseline == "first"
         release.set()
         await job
         host.send_bytes.assert_not_awaited()
-        assert room.group == "new" and room.rev == 0
+        assert room.group == {"finish": "new", "pause": "old", "revoke": None}[boundary]
+        assert room.rev == 0 and room.capture.tentative is None
 
     asyncio.run(scenario())

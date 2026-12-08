@@ -33,6 +33,10 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   const phone = await mobile.newPage();
   console.log("Chrome", browser.version());
   const timings: number[] = [];
+  let uploads = 0;
+  phone.on("websocket", (ws) => ws.on("framesent", ({ payload }) => {
+    if (typeof payload !== "string") uploads++;
+  }));
   phone.on("websocket", (ws) =>
     ws.on("framereceived", ({ payload }) => {
       if (typeof payload !== "string") return;
@@ -74,6 +78,11 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
       ctx.stroke();
     }
     Object.assign(window, {
+      extraMarks: () => {
+        ctx.fillStyle = "black";
+        ctx.fillRect(205, 395, 60, 3);
+        ctx.fillRect(510, 395, 60, 3);
+      },
       coverCorner: (covered: boolean) => {
         ctx.fillStyle = "white";
         ctx.fillRect(60, 520, 40, 40);
@@ -85,6 +94,10 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
       },
       write: (start: number) => {
         ctx.fillStyle = "#102761";
+        // A known, isolated decimal lets us check actual placement during coverage.
+        ctx.beginPath();
+        ctx.arc(start + 30, 350, 3, 0, Math.PI * 2);
+        ctx.fill();
         ctx.font = "italic 52px Georgia";
         ctx.fillText("0.5  →", start, 300);
       },
@@ -134,31 +147,44 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
     await laptop.getByRole("button", { name: "Start ink" }).click();
     await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
     await expect(phone.locator(".shade")).toBeVisible();
-    if (x === 180) {
-      await phone.evaluate(() => (window as any).coverCorner(true));
-      await expect(phone.getByText(/Bring dot 4 back/)).toBeVisible();
-    }
-    await phone.evaluate((x) => (window as any).write(x), x);
-    if (x === 180) await phone.evaluate(() => (window as any).coverCorner(false));
+    await phone.evaluate((x) => {
+      (window as any).coverCorner(true);
+      (window as any).write(x);
+    }, x);
+    const revealed = Date.now();
     await expect(laptop.getByRole("status")).toHaveText("Live · Ink detected");
-    if (x === 180) await phone.screenshot({ path: info.outputPath("live.png") });
     await expect
       .poll(() =>
         ink
-          .evaluate((img: HTMLImageElement) => {
+          .evaluate((img: HTMLImageElement, start) => {
             if (!img.naturalWidth) return 0;
             const canvas = document.createElement("canvas");
             canvas.width = img.naturalWidth;
             canvas.height = img.naturalHeight;
             const ctx = canvas.getContext("2d")!;
             ctx.drawImage(img, 0, 0);
+            const dx = Math.round(((start + 30 - 80) * 999) / 640 - 60);
+            if (!ctx.getImageData(dx, 408, 1, 1).data[3]) return 0;
             return ctx
               .getImageData(0, 0, canvas.width, canvas.height)
               .data.filter((v, i) => i % 4 === 3 && v > 128).length;
-          })
+          }, x)
           .catch(() => 0),
       )
       .toBeGreaterThan(400);
+    console.log("Covered decimal observed within (ms)", Date.now() - revealed);
+    await expect(phone.getByText(/Tracking three dots/)).toBeVisible();
+    if (x === 180) await phone.screenshot({ path: info.outputPath("live.png") });
+    await phone.evaluate(() => (window as any).coverCorner(false));
+    if (x === 180) {
+      await laptop.getByRole("button", { name: "Pause ink" }).click();
+      await expect(phone.getByText("Paused · Uploads stopped")).toBeVisible();
+      const stopped = uploads;
+      await phone.waitForTimeout(650); // Observe three scheduled capture periods.
+      expect(uploads).toBe(stopped);
+      await phone.getByRole("button", { name: "Resume ink" }).click();
+      await expect(laptop.getByRole("status")).toHaveText("Live · Ink detected");
+    }
     await laptop.getByText("Finish ink").click();
     await expect(laptop.getByText("Paper aligned")).toBeVisible();
   }
@@ -207,7 +233,7 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   for (const item of traffic) {
     if (item.startsWith("WS ")) {
       const message = JSON.parse(item.slice(3));
-      expect(["arm", "finish"]).toContain(message.type);
+      expect(["arm", "finish", "pause", "resume"]).toContain(message.type);
       expect(Object.keys(message).sort()).toEqual(
         message.type === "arm"
           ? ["calibration", "epoch", "group", "type"]
@@ -218,6 +244,43 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
     }
     expect(item).not.toMatch(/decimals\.pdf|%PDF|Adding decimals/i);
   }
+  // A new source and destination on the same worksheet retain the first layer.
+  await laptop.getByText("Area coordinates").click();
+  await laptop.locator('input[name="x"]').fill("44");
+  await laptop.locator('input[name="y"]').fill("236");
+  await laptop.locator('input[name="width"]').fill("512");
+  await laptop.locator('input[name="height"]').fill("180");
+  await laptop.getByText("Apply area").click();
+  await laptop.getByRole("button", { name: "Fit" }).click();
+  await laptop.getByLabel("Paper to capture").selectOption("Right half");
+  await laptop.getByRole("button", { name: "Start ink" }).click();
+  await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
+  await expect(ink).toHaveCount(1);
+  await phone.evaluate(() => (window as any).extraMarks());
+  await expect(ink).toHaveCount(2);
+  const first = (await ink.first().boundingBox())!;
+  const second = (await ink.last().boundingBox())!;
+  expect(second.y + second.height).toBeLessThan(first.y);
+  await expect.poll(() => ink.last().evaluate((img: HTMLImageElement) => {
+    if (img.naturalWidth !== 440 || img.naturalHeight !== 660) return false;
+    const canvas = document.createElement("canvas");
+    canvas.width = 440;
+    canvas.height = 660;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, 440, 660).data;
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (!data[i]) continue;
+      const x = Math.floor(i / 4) % 440, y = Math.floor(i / 1760);
+      if (x < 165 || x > 274 || y < 470 || y > 490) return false;
+      count++;
+    }
+    return count > 100;
+  })).toBe(true);
+  await laptop.getByText("Finish ink").click();
+  await expect(laptop.getByText("Paper aligned")).toBeVisible();
+  await laptop.screenshot({ path: info.outputPath("reuse.png") });
   await phone.getByRole("button", { name: "Stop" }).click();
   expect(await phone.evaluate(() => (window as any).track.readyState)).toBe("ended");
   await expect(laptop.getByText("Phone disconnected")).toBeVisible();

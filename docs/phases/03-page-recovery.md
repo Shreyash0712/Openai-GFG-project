@@ -8,6 +8,12 @@ Dec 16–19 · 19–26 hours · Build, Test, Review, Document
 
 **Dependencies.** P2 approval and stable capture revisions. Read [protocol](../04-data-and-api.md), [flows](../02-user-flows.md), [screens](../05-frontend.md) and [tests](../06-testing.md).
 
+## Website controls and storage
+
+The laptop studio owns undo, redo, erasing, page changes, autosave, reopening and recovery. Provide visible controls and keyboard access. Persist notebooks and at least 20 reversible actions per notebook in this browser's IndexedDB. Show pending, saved and failed states. Explain that clearing site data can remove local work. The phone can still control capture. Paper supplies alignment marks and handwriting only.
+
+Include a negative test in T16. Draw an undo arrow, a save icon and a boxed “Next” on paper. Verify each behaves like ordinary writing and none changes history, saves on command or switches pages. The planned [hover cursor](pen-hover.md) also has no command authority.
+
 ## Ordered work and checks
 
 1. Write state tests for arm, baseline, finish, durable acknowledgement and interrupted groups. Implement server barriers, idempotence and late-worker rejection. Prove old frames cannot reach another target.

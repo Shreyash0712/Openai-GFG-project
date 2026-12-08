@@ -24,7 +24,10 @@ Estimated implementation total **108–148 hours**, roughly 4.3–5.9 hours/day 
 
 ## Critical decisions
 
-**Dec 7 revision.** The first physical result exposed choppy updates during hand coverage. Start P2 with that regression and compare against the working P1 build. Reassess the original estimate after measuring continuity. Marker-free page detection is an optional experiment with dots available as a fallback. Dedicated pen-tip tracking stays deferred. P3 and P4 retain editing, durable recovery and export.
+**Dec 8 revision.** The entrant confirmed Android continuity after the [acceptance review](evidence/stable-ink.md#phase-2-acceptance-review). Reassess the original estimate after measuring continuity on Android. Marker-free page detection remains optional.
+
+- **Alongside P4 placement work**, prototype the [pen hover preview](phases/pen-hover.md). A temporary ring on the board or PDF shows where the pen could land. Evaluate accuracy, delay and false marks before including it in a release. The original estimates exclude this experiment.
+- **P3** puts undo, redo, page management, local autosave and recovery in the laptop website. Paper carries writing and alignment dots only. **P4** extends the same editor to PDFs and verifies export. A cursor must never enter saved work.
 
 - Arrange ordinary paper, an Android trial and an original two-page practice PDF. Use a secure fixed support for formal trials. The builder can start handheld or with a helper. Reserve time with first-time testers before the holiday period.
 - By Dec 10 determine if the service is reachable securely and ordinary handwriting is recoverable under slight movement. Verify four taps, orientation and one live PDF landing position before expanding the editor. Save representative error frames only with explicit consent. Stop and propose alternatives if the optical baseline fails.

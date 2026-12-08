@@ -1,6 +1,6 @@
 # PaperPilot · Codex Evidence Pack
 
-**P1 physical milestone met.** The [phone retest](first-ink.md#physical-retest) confirmed ink on both surfaces and exposed interruptions during hand coverage. The [revised P2 plan](../phases/02-stable-ink.md) defines the next comparison. See the [lifecycle](../08-lifecycle.md) and [progress](../PROGRESS.md).
+**P2 is active.** The [phone retest](first-ink.md#physical-retest) exposed interruptions during hand coverage. The [P2 comparison](stable-ink.md) records the synthetic regression and remaining physical checks. See the [lifecycle](../08-lifecycle.md) and [progress](../PROGRESS.md).
 
 | Stage | Evidence available now | Still needed |
 |---|---|---|

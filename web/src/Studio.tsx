@@ -22,7 +22,23 @@ import type { openWorksheet } from "./pdf";
 const board = { x: 0, y: 0, width: 900, height: 1200 };
 type Worksheet = Awaited<ReturnType<typeof openWorksheet>>;
 type Binding = { group: string; box: Box; calibration: string; rev: number };
+type Layer = { mask: Blob; box: Box };
+const patches = {
+  "Full writing area": [0, 0, 1, 1],
+  "Left half": [0, 0, 0.5, 1],
+  "Right half": [0.5, 0, 0.5, 1],
+  "Top half": [0, 0, 1, 0.5],
+  "Bottom half": [0, 0.5, 1, 0.5],
+};
+
+function FinishedInk({ layer, page }: { layer: Layer; page: Box }) {
+  const image = useImage(layer.mask);
+  return image ? <img className="ink" src={image} alt="Finished ink" style={percent(layer.box, page)} /> : null;
+}
+
 export function Studio() {
+  const [finished, setFinished] = useState<Layer[]>([]);
+  const [source, setSource] = useState<keyof typeof patches>("Full writing area");
   const [grant, setGrant] = useState<Grant | null>(null);
   const [invite, setInvite] = useState("");
   const [ttl, setTtl] = useState(0);
@@ -71,7 +87,9 @@ export function Studio() {
     disconnected,
   );
   const locked = !!state?.group || arming || busy;
-  const footprint = state?.size ? fit(state.size, box) : null;
+  const size = state?.size;
+  const patch = size && patches[source].map((v, i) => Math.floor(v * size[i % 2]));
+  const footprint = patch ? fit([patch[2], patch[3]], box) : null;
   useEffect(() => {
     const element = viewport.current!;
     const observer = new ResizeObserver(() => {
@@ -125,8 +143,9 @@ export function Studio() {
     });
   }
   function replace() {
-    if (mask && !confirm("Clear the current ink? This temporary session has no saved copy."))
+    if ((mask || finished.length) && !confirm("Clear the current ink? This temporary session has no saved copy."))
       return false;
+    setFinished([]);
     setMask(null);
     setPlaced(null);
     return true;
@@ -139,10 +158,15 @@ export function Studio() {
     setZoom(null);
   }
   function arm() {
-    if (!state?.calibration || !footprint || !replace()) return;
+    if (!state?.calibration || !footprint) return;
     const group = crypto.randomUUID();
+    if (!send({ type: "arm", group, calibration: state.calibration,
+      ...(source === "Full writing area" ? {} : { patch }) })) return;
+    if (mask && placed) setFinished([...finished, { mask, box: placed }]);
+    setMask(null);
+    setPlaced(null);
     binding.current = { group, box: footprint, calibration: state.calibration, rev: 0 };
-    setArming(send({ type: "arm", group, calibration: state.calibration }));
+    setArming(true);
   }
   function pointer(e: PointerEvent<HTMLDivElement>) {
     return relative(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
@@ -162,8 +186,11 @@ export function Studio() {
       ? state.hasInk
         ? "Live · Ink detected"
         : "Ready · Write now"
+      : state?.state === "verify" ? "Check sheet · Uploads stopped"
+      : state?.state === "paused"
+        ? "Paused · Uploads stopped"
       : state?.state === "hold"
-        ? "Finding corners · Ink paused"
+        ? "Checking paper · Ink paused"
         : state?.state === "reference"
           ? "Taking a reference…"
           : state?.state === "aligned"
@@ -243,6 +270,17 @@ export function Studio() {
             {status}
           </p>
           {state?.reason && <p>{state.reason}</p>}
+          {state?.partial && <small>Tracking three dots. Reveal the fourth soon.</small>}
+          {state?.state === "paused" && <small>Keep the same sheet. Visible marks can appear when you resume.</small>}
+          {state?.calibration && (
+            <label>
+              Paper to capture
+              <select disabled={locked} value={source}
+                onChange={(event) => setSource(event.target.value as keyof typeof patches)}>
+                {Object.keys(patches).map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
           {state?.state === "aligned" && (
             <p className="instruction">
               {selecting
@@ -257,6 +295,12 @@ export function Studio() {
             <button className="primary" disabled={locked || selecting} onClick={arm}>
               <Scan />
               Start ink
+            </button>
+          )}
+          {state?.state === "verify" && <button onClick={() => send({ type: "sameSheet", group: state.group })}>Same sheet and orientation</button>}
+          {state?.group && state.state !== "verify" && (
+            <button onClick={() => send({ type: state.state === "paused" ? "resume" : "pause", group: state.group })}>
+              {state.state === "paused" ? "Resume ink" : "Pause ink"}
             </button>
           )}
           {state?.group && (
@@ -414,7 +458,7 @@ export function Studio() {
             onPointerCancel={() => (start.current = null)}
           >
             <div ref={background} />
-            {!pdf && !grant && !mask && !selecting && box === page && (
+            {!pdf && !grant && !mask && !finished.length && !selecting && box === page && (
               <div className="guide">
                 <div className="diagram" aria-hidden="true">
                   <i />
@@ -433,6 +477,7 @@ export function Studio() {
             )}
             {(selecting || box !== page) && <div className="target" style={percent(box, page)} />}
             {footprint && <div className="footprint" style={percent(footprint, page)} />}
+            {finished.map((layer, index) => <FinishedInk key={index} layer={layer} page={page} />)}
             {image && placed && (
               <img className="ink" src={image} alt="Captured ink" style={percent(placed, page)} />
             )}

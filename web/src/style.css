@@ -20,9 +20,20 @@ p {
   margin: 0;
 }
 button,
+select,
 input {
   font: inherit;
   color: inherit;
+}
+select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid #8190a5;
+  border-radius: 8px;
+  background: white;
 }
 button {
   display: inline-flex;

@@ -34,7 +34,9 @@ Whole-page and region placement, camera stability and both document modes are es
 
 The laptop application runs in the browser. Opening a PDF imports a local working copy into browser storage. Its pages are the digital background. InkLift would recover annotations from a physical print of that PDF, a separate deferred workflow. No global drawing over unrelated desktop windows, cloud collaboration or physical button gestures in this release.
 
-An annotation is a transparent image group with editable placement and styling in PaperPilot. Export incorporates it into page content. No claim of pen pressure, vector stroke timing, OCR, standardized editable PDF comments or perfect pen-tip tracking. New writing hidden beneath a hand appears after reveal. Same-color overwriting can be indistinguishable from old ink. A digital edit cannot erase paper. Automatic paper-edge calibration and a live tip cursor are stretch ideas.
+An annotation is a transparent image group with editable placement and styling in PaperPilot. Export incorporates it into page content. New writing hidden beneath a hand appears after reveal. Same-color overwriting can be indistinguishable from old ink. A digital edit cannot erase paper. Undo, redo, notebook storage and recovery belong to the laptop website.
+
+The planned [pen hover experiment](phases/pen-hover.md) previews the estimated landing point on the board or PDF. The cursor is temporary. Pressure, exact contact detection, vector stroke timing, OCR and standardized editable PDF comments remain outside scope. Automatic paper-edge calibration is optional.
 
 ## Success measures to validate
 

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from io import BytesIO
+import time
 
 import cv2
 import numpy as np
@@ -28,6 +29,9 @@ class Plane:
     centers: np.ndarray
     sizes: np.ndarray
     height: int
+    verified: np.ndarray | None = None
+    verified_at: float = 0
+    partial: bool = False
 
     @property
     def size(self):
@@ -50,6 +54,10 @@ def validate(points, shape):
 
 class TrackingLost(ValueError):
     """A recoverable observation failure. Keep the last good transform and reference."""
+
+
+class IdentityUncertain(TrackingLost):
+    """Ask the writer before reusing a reference across ambiguous movement."""
 
 
 def markers(gray):
@@ -121,14 +129,13 @@ def locate(gray, points, expected=None):
         if not nearby or (len(nearby) > 1 and nearby[1][0] - nearby[0][0] < short * 0.01):
             if expected is None:
                 raise ValueError(f"Tap closer to dot {index + 1}, or darken its outline.")
-            raise TrackingLost(
-                f"Bring dot {index + 1} back into view. Capture resumes automatically."
-            )
+            centers.append([np.nan, np.nan])
+            sizes.append(expected[index])
+            continue
         _, center, area = nearby[0]
         centers.append(center)
         sizes.append(area)
     result = np.float32(centers)
-    validate(result, gray.shape)
     return result, np.array(sizes)
 
 
@@ -143,13 +150,53 @@ def calibrate(gray, taps, aspect=None):
     return Plane(gray.shape, centers, sizes, round(1000 / ratio))
 
 
-def track(gray, plane):
+def track(gray, plane, *, allow_partial=False, now=None):
     if gray.shape != plane.shape:
-        raise TrackingLost("Turn the phone back to its original orientation to resume.")
+        raise IdentityUncertain("Turn the phone back to its original orientation to resume.")
+    now = time.monotonic() if now is None else now
+    centers, sizes = locate(gray, plane.centers, plane.sizes)
+    visible = np.isfinite(centers[:, 0])
+    short = min(gray.shape)
+    if allow_partial and plane.verified is not None:
+        # A letter far inside the page can be the nearest dot-sized blob when
+        # the actual corner disappears. Never use that outlier to fit the page.
+        near = np.linalg.norm(centers - plane.verified, axis=1) <= 0.03 * short
+        if near.sum() == 3 and np.all(
+            np.linalg.norm(centers[~near] - plane.verified[~near], axis=1) > 0.08 * short
+        ):
+            visible = near
+    # A blurred marker may still pass the outer contour test. Require some
+    # sharp edges on the visible anchors before accepting new ink.
+    sharp = []
+    for (x, y), area in zip(centers[visible], sizes[visible]):
+        radius = max(6, round(np.sqrt(area)))
+        x, y = round(float(x)), round(float(y))
+        region = gray[max(0, y-radius):y+radius+1, max(0, x-radius):x+radius+1]
+        sharp.append(cv2.Laplacian(region, cv2.CV_32F).std())
+    if len(sharp) >= 3 and np.median(sharp) < 4:
+        raise TrackingLost("Hold the camera steady and let it focus.")
+    if not visible.all():
+        if (not allow_partial or visible.sum() != 3 or plane.verified is None
+                or not 0 <= now - plane.verified_at <= 8):
+            raise TrackingLost("Show all four dots on the same sheet to resume.")
+        # Always fit against the last complete observation. Never chain inferred
+        # corners or let partial observations renew their own time limit.
+        anchors = plane.verified
+        motion, _ = cv2.estimateAffinePartial2D(anchors[visible], centers[visible])
+        if motion is None:
+            raise TrackingLost("Show all four dots to check alignment.")
+        predicted = cv2.transform(anchors[None], motion)[0]
+        residual = np.linalg.norm(predicted[visible] - centers[visible], axis=1)
+        displacement = np.linalg.norm(predicted - anchors, axis=1)
+        if residual.max() > 0.004 * short or displacement.max() > 0.03 * short:
+            raise TrackingLost("Paper moved while a dot was hidden. Show all four dots.")
+        try:
+            validate(predicted, gray.shape)
+        except ValueError as exc:
+            raise TrackingLost("Bring the whole sheet back into view.") from exc
+        return replace(plane, centers=predicted, partial=True)
     try:
-        centers, sizes = locate(gray, plane.centers, plane.sizes)
-    except TrackingLost:
-        raise
+        validate(centers, gray.shape)
     except ValueError as exc:
         raise TrackingLost("Show the original four corners to resume.") from exc
     # Check that all four moved together. A perfect four-point warp alone can
@@ -158,9 +205,12 @@ def track(gray, plane):
     if motion is None:
         raise TrackingLost("Show all four corners to resume.")
     predicted = cv2.transform(plane.centers[None], motion)[0]
-    if np.max(np.linalg.norm(predicted - centers, axis=1)) > 0.04 * min(gray.shape):
+    if np.max(np.linalg.norm(predicted - centers, axis=1)) > 0.012 * short:
         raise TrackingLost("The corners moved unevenly. Bring the paper back into view.")
-    return replace(plane, centers=centers, sizes=0.85 * plane.sizes + 0.15 * sizes)
+    if abs(np.arctan2(motion[1, 0], motion[0, 0])) > np.deg2rad(14):
+        raise IdentityUncertain("Return the sheet to its original orientation.")
+    return replace(plane, centers=centers, sizes=0.85 * plane.sizes + 0.15 * sizes,
+                   verified=centers, verified_at=now, partial=False)
 
 
 def transform(plane):
@@ -169,11 +219,13 @@ def transform(plane):
     return cv2.getPerspectiveTransform(plane.centers, target)
 
 
-def writable_outline(plane):
+def writable_outline(plane, patch=None):
     """Map the actual cropped ink area back onto the phone's live video."""
     top = round(0.06 * plane.height)
-    bottom = plane.height - top - 1
-    inset = np.float32([[[60, top], [939, top], [939, bottom], [60, bottom]]])
+    x, y, w, h = patch or (0, 0, *plane.size)
+    left, top = 60 + x, top + y
+    right, bottom = left + w - 1, top + h - 1
+    inset = np.float32([[[left, top], [right, top], [right, bottom], [left, bottom]]])
     corners = cv2.perspectiveTransform(inset, np.linalg.inv(transform(plane)))[0]
     return (corners / plane.shape[::-1]).tolist()
 

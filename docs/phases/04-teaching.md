@@ -26,6 +26,8 @@ Dec 20–23 · 22–30 hours · Build, Test, Review, Document
 
 **Demo.** Target an answer box, write large on paper, move and undo, zoom, annotate a rotated second page, export and compare the two files.
 
+**Pen preview follow-up.** If the [hover prototype](pen-hover.md) is available, verify the ring follows the selected PDF box through cropping, rotation, zoom and pan. Check that exports contain only committed content. Keep the normal PDF workflow usable with the preview disabled.
+
 **Rollback.** Preserve original bytes and notebooks. Restore the previous compatible renderer/exporter, leave PNG recovery available and flag PDF failures. Never overwrite a source file.
 
 Update [progress](../PROGRESS.md) and [evidence](../evidence/README.md). Stop for P5 approval.

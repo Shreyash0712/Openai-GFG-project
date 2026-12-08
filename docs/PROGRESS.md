@@ -1,8 +1,8 @@
 # PaperPilot progress
 
-**7 December 2026 · P1 physical milestone met.** The entrant confirmed real phone ink on both the laptop board and a PDF. The [revised P2 plan](phases/02-stable-ink.md) is ready for the next chat. Implementation has yet to start. [Run locally](../README.md) · [Results](evidence/first-ink.md)
+**8 December 2026 · P2 Android continuity confirmed.** The covered-corner regression now passes on synthetic board and PDF scenes. See the [P2 evidence](evidence/stable-ink.md), [phase plan](phases/02-stable-ink.md) and [local setup](../README.md).
 
-**Next chat.** When the entrant asks to begin Phase 2, start with the covered-corner regression in the plan. Verify that exposed writing appears while the marker is still hidden. Keep the existing USB setup, working board and local PDF path. The most recent P1 run passed 20 automated checks. Physical timing and mount conditions remain unmeasured.
+**Next checkpoint.** Address the [capture gaps](evidence/stable-ink.md#phase-2-acceptance-review) and repeat the [Android comparison](android-trial.md) over USB. Review the measurements before P3. The [pen hover preview](phases/pen-hover.md) is planned separately.
 
 [Roadmap and dates](09-roadmap.md) · [Requirements](01-requirements.md) · [Tests](06-testing.md) · [Evidence](evidence/README.md) · [Submission](submission.md)
 
@@ -11,8 +11,8 @@
 | Stage | Current state | Next observable result |
 |---|---|---|
 | Understand | In progress | Observe teaching, confirm Android conditions and arrange fixed support |
-| Plan | P2 priorities revised after the physical trial | Begin the covered-corner regression when requested |
-| Build | Real Android ink reached board and PDF | Keep updating visible ink during partial occlusion |
+| Plan | P2 underway after the first physical trial | Reassess after the Android comparison |
+| Build | Synthetic coverage, pause and reuse work | Verify natural handwriting on Android |
 | Test | Automated checks and first physical report | Measure interruptions and placement drift |
 | Review | Intermittent updates reported | Review tracking changes and reforecast |
 | Document | Startup, tests and trial recorded | Add measured device and support conditions |
@@ -24,7 +24,7 @@
 | Increment | Target finish | Status |
 |---|---|---|
 | [P1 First ink](phases/01-first-ink.md) | Dec 10 | Ready for review, real board and PDF ink confirmed |
-| [P2 Continuous handwriting](phases/02-stable-ink.md) | Dec 15 | Plan revised, implementation reserved for the next chat |
+| [P2 Continuous handwriting](phases/02-stable-ink.md) | Dec 15 | Covered-corner trial confirmed by entrant. Follow-up measurements remain open. |
 | [P3 Editor and recovery](phases/03-page-recovery.md) | Dec 19 | Pending P2 review |
 | [P4 PDF and export](phases/04-teaching.md) | Dec 23 | Pending P3 review |
 | [P5 Validation](phases/05-validation.md) | Dec 27 | Pending P4 review |
@@ -66,3 +66,20 @@ The entrant confirmed the P1 end-to-end path on the revised build. During ordina
 ## Planning handoff · 7 December 2026
 
 The entrant requested the revised phase plans and reserved P2 implementation for another chat. The plan prioritizes continuous updates, persistent ink, movement compensation, hand and shadow rejection, simpler reference capture, a marker-free experiment and paper reuse. Dedicated tip tracking stays deferred. The original estimates remain provisional pending a measured comparison.
+
+## P2 implementation checkpoint · 8 December 2026
+
+The entrant requested the start of P2. Working tree based on `698b8d3`. Reproduced the P1 interruption, added bounded three-dot tracking, checked old landmarks, accumulated confirmed pixels, automated a stable reference, added pause on either device and kept separate answers on the same page. The [comparison](evidence/stable-ink.md) records FR-04 through FR-06, FR-08 and FR-18 checks, commands, screenshots and limitations. P2 remains active. Physical review and approval to advance are outstanding.
+
+## Phase review and pen preview plan · 8 December 2026
+
+The full suite passed again. The [review](evidence/stable-ink.md#phase-2-acceptance-review) identifies the three-observation lock requirement, uncertain sheet identity, false stationary marks and missing physical measurements. The entrant requested a preview of where writing will land. Added a [hover experiment](phases/pen-hover.md) after the physical comparison and clarified [P3 website controls and storage](phases/03-page-recovery.md#website-controls-and-storage). This review changed documentation only.
+
+
+## Android result and follow-up fixes � 8 December 2026
+
+The entrant personally tested Android capture and confirmed writing worked with one dot covered. The entrant requested progression through P3. This supersedes the earlier pending status for that scenario. No additional device timings, support conditions or separate surface results were supplied.
+
+After that trial Codex changed initial lock and recovery to three aligned observations, added a same-sheet prompt after prolonged loss or conflicting orientation evidence, and filtered isolated long, thick, straight silhouettes. The earlier false-mark probe is now a regression alongside a thin fraction bar. The filter can miss other pen shapes or exclude a similar drawn line. A perfectly symmetric swap with no observable interruption remains indistinguishable. Finish and realign after changing sheets.
+
+The physical result applies to the build tested by the entrant. Retest these later safeguards, quantify latency and drift, and keep the formal mounted evaluation in P5. The hover experiment belongs after the P3 editor, alongside P4 placement checks. It remains separate from ink confirmation.

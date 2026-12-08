@@ -3,7 +3,8 @@ import type { Point } from "./geometry";
 
 export type Grant = { room: string; token: string };
 export type State = {
-  state: "preview" | "frozen" | "review" | "aligned" | "reference" | "live" | "hold";
+  state: "preview" | "frozen" | "review" | "aligned" | "reference" | "live" | "hold" | "paused" | "verify";
+  partial: boolean;
   epoch: number;
   paired: boolean;
   connected: boolean;

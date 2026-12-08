@@ -1,14 +1,18 @@
 # P2 · Continuous handwriting, simpler setup and paper reuse
 
-**Revised 7 December 2026.** Planned for Dec 11–15, originally estimated at 22–30 hours. Reassess after the first physical comparison. Implementation starts in the next chat when requested.
+**Started 8 December 2026.** Originally planned for Dec 11–15 and estimated at 22–30 hours. Reassess after the first physical comparison. See the [implementation checkpoint](../evidence/stable-ink.md).
 
 **Goal.** A teacher can write a complete solution at a natural pace. When a hand briefly hides one corner, visible new strokes still reach the board or PDF as long as the sheet can be located reliably. Confirmed strokes stay visible. Routine recovery needs no taps.
 
-## Start here
+## Current status
+
+**Android continuity confirmed on 8 December.** The covered-corner regression passes on both digital surfaces. See the [acceptance review](../evidence/stable-ink.md#phase-2-acceptance-review) for remaining implementation and device checks. The [pen hover preview](pen-hover.md) is a separate follow-up to the physical comparison.
+
+## Original starting point
 
 The entrant confirmed real ink on the board and PDF using a Lava Virat Curve over USB. In [the P1 trial](../evidence/first-ink.md#physical-retest), covering one corner caused visible writing to arrive in bursts. P1 already supports hollow circles, automatic corner suggestions, manual corrections, a shaded writing area and automatic recovery after all four corners return. Preserve those paths.
 
-**First change.** Reproduce the interruption in a deterministic test. Cover corner four, add an exposed decimal elsewhere, and assert that the laptop receives it **before the corner returns**. The current browser test checks the result only after uncovering. Keep a separate case that genuinely loses alignment and exercises hold and recovery.
+**First regression, now covered.** Cover corner four, add an exposed decimal elsewhere, and assert that the laptop receives it **before the corner returns**. The P1 browser test checked the result only after uncovering. Keep a separate case that genuinely loses alignment and exercises hold and recovery.
 
 | Starting point | What to inspect |
 |---|---|
@@ -29,7 +33,7 @@ Before tuning, separate consent-safe development scenes from the held-out evalua
 6. **Experiment with marker-free setup.** Try finding the full sheet outline, checking its orientation and fitting the writable area. Compare a contrasting desk with white-on-white paper, partial edges, clutter and shadows. Offer the existing dot workflow when confidence is low. Keep the experiment optional until it proves reliable. Record results or the reason for deferral. Protect time for required reuse and physical checks.
 7. **Reuse paper.** Default to the full inset. Let the teacher choose a clear patch for a second answer. Finish the previous group, bind the new source and destination, and take a fresh reference that includes earlier marks. Verify old ink and marks outside the patch stay absent.
 
-Dedicated pen-tip tracking, recognition of physical erasure and OCR remain deferred. The written pixels supply the annotation. Pen motion alone cannot establish contact or the sheet's position. Keep editing, durable recovery and general PDF export in P3–P4.
+The [pen hover preview](pen-hover.md) will estimate where the next mark could land. Only observed writing supplies the annotation. Physical erasure recognition and OCR remain deferred. Keep editing, durable recovery and general PDF export in the website in P3–P4.
 
 ## Acceptance and evidence
 

@@ -2,9 +2,9 @@
 
 Write on ordinary paper and see your ink appear on a laptop whiteboard or directly over a local PDF. Draw four solid dots, mount the phone above the sheet, pair it once and confirm the writing area. No printer, special pen or tablet is required.
 
-**Phase 1 delivered real Android ink to the board and a local PDF.** The current build can pause when a hand covers a corner. The next phase starts with continuous capture during ordinary writing. [Phase 2 plan](docs/phases/02-stable-ink.md) · [Trial evidence and open checks](docs/evidence/first-ink.md)
+**Phase 2 covered-corner capture worked in the entrant’s Android trial.** The studio can keep writing through brief coverage of one corner, retain confirmed strokes and reuse part of the sheet. Further physical measurements remain open. [Phase 2 plan](docs/phases/02-stable-ink.md) · [Results and limits](docs/evidence/stable-ink.md)
 
-Work is temporary. Refreshing the studio ends capture and clears the page. Starting another interval replaces the displayed ink after confirmation. Editing, saved notebooks and export are planned for later phases. InkLift is deferred.
+Work is temporary. Starting another interval on the same page keeps finished ink. Refreshing the studio ends capture and clears the page. Changing workspaces asks before clearing ink. Editing, saved notebooks and export are planned for later phases. InkLift is deferred.
 
 ## Run locally
 
@@ -37,11 +37,13 @@ The launcher serves HTTPS and secure WebSockets on that port, binding all interf
 1. Draw four dots or small circles roughly 5–8 mm across in a broad rectangle on blank paper. Keep the phone above the sheet. An upward arrow inside the rectangle can help you verify orientation.
 2. Choose **Pair phone** and scan the private QR or copy the link. Each invitation works once for two minutes. Check the destination on the phone and allow camera processing.
 3. **Freeze view** sends one image. Check the numbered corners. Tap a marker to adjust the nearest number or use **Tap all four** to start from the writer's top left and go clockwise. Choose **Check alignment**, then **Confirm orientation**. You can adjust corners on the same photo. The photo stays in service memory until confirmation, retake, disconnect or room expiry.
-4. Lift your hand and click **Start ink** under **Phone camera** on the laptop. The next aligned frame becomes the reference. Wait for **Write now**, then write a new decimal and arrow inside the clear area on the phone. Lift your hand and check for **Ink detected**. Choose **Finish ink** when the result is visible.
+4. Lift your hand and click **Start ink** under **Phone camera** on the laptop. Keep all four dots visible while the camera compares three aligned views of the paper. Wait for **Write now**, then write a new decimal and arrow inside the clear area on the phone. Lift your hand and check the result before choosing **Finish ink**.
 5. Open the [practice worksheet](assets/sample/decimals.pdf), accept clearing the board, choose **Select area** and drag inside question 2. Alternatively enter x 44, y 508, width 512 and height 192 in **Area coordinates**. Repeat step 4 on clear paper and zoom. The dashed box is the destination and the solid outline fits the entire writable inset.
-6. If a corner disappears, the phone keeps sending frames and the board holds its last image. Show all four markers on the same sheet again. Two valid observations resume capture using the original reference. For a large jump, move back toward the previous view. Use **Finish ink** and **Retake** if you change the sheet or orientation. **Stop** releases the camera. **End room** revokes access. See the [Android trial guide](docs/android-trial.md).
+6. To reuse paper, finish the current answer. Under **Paper to capture**, choose the full inset or a clear half. Choose the destination separately under **Ink placement**. Start again for a fresh reference. Avoid writing over old strokes because overlapping pixels can disappear.
+7. If one dot disappears, three consistent dots can keep capture going for up to eight seconds. If placement becomes uncertain, show all four dots on the same sheet and hold still. Three good observations allow recovery. After prolonged loss or ambiguous movement, confirm the same sheet and orientation only if both still match. For a different sheet or orientation, finish and use **Retake**. To replace a bad reference, finish and start again with hands clear.
+8. **Pause ink** on either device suspends uploads. The local camera stays on. Resume with all dots visible. Writing still on the sheet may appear after resume. **Stop** releases the camera. **End room** revokes access. See the [Android trial guide](docs/android-trial.md).
 
-The single-frame comparison can show hand edges or shadows and temporarily lose covered ink. Keep dots unobstructed and wait for a clear image before finishing. Use ordinary static PDFs up to 25 MiB and 100 pages. The preview renders the first page as a bitmap.
+The detector keeps pixels seen twice. A stationary pen, hand edge or shadow can still leave a permanent mark. Check each answer before continuing. Use ordinary static PDFs up to 25 MiB and 100 pages. The preview renders the first page as a bitmap.
 
 ## Verify
 
@@ -57,7 +59,7 @@ npm.cmd run smoke -- tests/e2e/lesson.spec.ts
 
 ## Code map
 
-- `service/app/main.py` starts FastAPI, serves the built client and checks access. `rooms.py` coordinates capture. `vision.py` handles registration and reference subtraction.
+- `service/app/main.py` starts FastAPI, serves the built client and checks access. `rooms.py` coordinates capture. `vision.py` handles registration. `capture.py` checks reference stability, filters obstructions and accumulates ink.
 - `web/src/main.tsx` opens the studio or phone. `Studio.tsx`, `Camera.tsx`, `session.ts`, `geometry.ts`, `pdf.ts` and `style.css` implement the controls, transport, placement, local rendering and layout.
 - pytest discovers `test_*.py` in `tests/vision` and `tests/integration`. Vitest uses colocated `*.test.ts` files. Playwright uses `tests/e2e/*.spec.ts`.
 - `assets/sample/decimals.pdf` is an original two-page practice sheet. Keep private inputs in ignored `private/`. Build output goes to `web/dist/`.
@@ -82,6 +84,8 @@ npm.cmd run smoke -- tests/e2e/lesson.spec.ts
 | [07 Decisions](docs/07-risks-and-decisions.md) | Risks, assumptions, mitigations and open decisions |
 
 ## Implementation order
+
+The planned [pen hover preview](docs/phases/pen-hover.md) will show the estimated landing point on the board or PDF. Phase 3 puts undo, redo and saved notebooks in the laptop website. Drawn shapes stay ordinary handwriting.
 
 [1 · First ink](docs/phases/01-first-ink.md) → [2 · Stable handwriting](docs/phases/02-stable-ink.md) → [3 · Whiteboard editing and recovery](docs/phases/03-page-recovery.md) → [4 · PDF placement and export](docs/phases/04-teaching.md) → [5 · Evaluation](docs/phases/05-validation.md) → [6 · Release and automation](docs/phases/06-release.md)
 

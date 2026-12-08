@@ -11,6 +11,7 @@ import cv2
 from fastapi import WebSocketDisconnect
 
 from . import vision
+from .capture import Capture, observe
 
 
 def token():
@@ -50,16 +51,17 @@ async def close(socket):
             await asyncio.wait_for(socket.close(1000), 2)
 
 
-def process(data, header, plane, reference):
+def process(data, header, plane, capture, patch, allow_partial):
     gray = vision.decode(data, header["width"], header["height"])
     if header["type"] == "freeze":
         return gray, vision.propose(gray)
-    tracked = vision.track(gray, plane)
-    current = vision.ink(vision.warp(gray, tracked))
-    if reference is None:
-        return tracked, current, False
-    mask = vision.subtract(current, reference)
-    return tracked, vision.png(mask), bool(mask.any())
+    tracked = vision.track(gray, plane, allow_partial=allow_partial)
+    paper = vision.warp(gray, tracked)
+    if patch:
+        x, y, w, h = patch
+        paper = paper[y:y+h, x:x+w]
+    updated, image = observe(paper, capture)
+    return tracked, updated, image
 
 
 class Room:
@@ -94,10 +96,12 @@ class Room:
         self.finish()
 
     def finish(self):
-        self.group = self.baseline = self.reference = None
-        self.last_mask = None
+        self.group = self.baseline = self.patch = None
+        self.capture = Capture()
+        self.pending_image = None
         self.has_ink = False
-        self.recovering = False
+        self.recovering = 0
+        self.lost_at = None
         self.rev = 0
         self.transition("aligned" if self.calibration else "preview")
 
@@ -116,6 +120,7 @@ class Room:
             sample=self.sample if role == "camera" else None,
             suggestion=self.suggestion if role == "camera" and self.stage == "frozen" else [],
             hasInk=self.has_ink,
+            partial=bool(self.stage == "live" and self.plane and self.plane.partial),
         )
 
     async def broadcast(self):
@@ -134,7 +139,10 @@ class Room:
             "calibrate": {"sample", "points", "aspect"},
             "confirm": {"sample"},
             "retake": set(),
-            "arm": {"group", "calibration"},
+            "arm": {"group", "calibration"} | ({"patch"} if "patch" in msg else set()),
+            "sameSheet": {"group"},
+            "pause": {"group"},
+            "resume": {"group"},
             "finish": {"group"},
         }
         if (
@@ -151,8 +159,33 @@ class Room:
                 or msg["calibration"] != self.calibration
             ):
                 raise ValueError("Invalid binding.")
+            patch = msg.get("patch")
+            if patch is not None:
+                if (not isinstance(patch, list) or len(patch) != 4
+                        or any(type(v) is not int for v in patch)):
+                    raise ValueError("Invalid paper area.")
+                x, y, w, h = patch
+                if (min(x, y) < 0 or min(w, h) < 40 or x + w > self.plane.size[0]
+                        or y + h > self.plane.size[1]):
+                    raise ValueError("Keep the writing area inside the paper.")
+                self.patch = tuple(patch)
             self.group = group
             self.transition("reference")
+        elif kind == "sameSheet" and self.stage == "verify" and msg["group"] == self.group:
+            self.lost_at = None
+            self.transition("hold", "Show all four dots and keep the sheet steady.")
+        elif kind in ("pause", "resume") and self.group and msg["group"] == self.group:
+            if kind == "pause" and self.stage in ("reference", "live", "hold"):
+                self.capture = self.capture.interrupted()
+                self.recovering = 0
+                self.transition("paused")
+            elif kind == "resume" and self.stage == "paused":
+                if self.baseline:
+                    self.transition("hold", "Show all four dots on the same sheet to resume.")
+                else:
+                    self.transition("reference")
+            else:
+                raise ValueError("Capture state changed.")
         elif role == "host" and kind == "finish" and self.group and msg["group"] == self.group:
             self.finish()
         elif role == "camera" and kind == "retake" and not self.group:
@@ -221,14 +254,28 @@ class Room:
         ):
             raise ValueError("Invalid frame or sequence.")
         self.seq = header["seq"]
+        if self.baseline and self.lost_at and time.monotonic() - self.lost_at > 8:
+            self.capture = self.capture.interrupted()
+            self.recovering = 0
+            self.transition("verify", "Check the sheet and its orientation. If either changed, finish and realign.")
+            await self.broadcast()
+            return
         started = time.monotonic()
         try:
-            result = await asyncio.to_thread(process, jpeg, header, self.plane, self.reference)
+            result = await asyncio.to_thread(
+                process, jpeg, header, self.plane, self.capture, self.patch, self.stage == "live"
+            )
         except vision.TrackingLost as error:
             if not self.current("camera", socket, epoch):
                 return
-            self.recovering = False
-            if self.stage != "hold" or self.reason != str(error):
+            self.recovering = 0
+            self.capture = self.capture.interrupted()
+            self.lost_at = self.lost_at or time.monotonic()
+            ambiguous = isinstance(error, vision.IdentityUncertain) or time.monotonic() - self.lost_at > 8
+            if self.baseline and ambiguous:
+                self.transition("verify", "Check the sheet and its orientation. If either changed, finish and realign.")
+                await self.broadcast()
+            elif self.stage != "hold" or self.reason != str(error):
                 self.transition("hold", str(error))
                 await self.broadcast()
             await socket.send_json(dict(type="receipt", seq=self.seq, tracking=False))
@@ -242,31 +289,38 @@ class Room:
             self.transition("frozen")
             await self.broadcast()
         else:
-            self.plane, image, has_ink = result
-            # Require a second good observation after a loss. Keep the binding and
-            # original reference so writing added during the gap can still appear.
-            if self.stage == "hold" and not self.recovering:
-                self.recovering = True
-            elif self.reference is None:
-                self.reference = image
+            was_partial = self.plane.partial
+            self.plane, self.capture, image = result
+            if self.stage == "hold":
+                self.recovering += 1
+            if self.stage == "hold" and self.baseline and self.recovering < 3:
+                # Only the last two locked observations may support new ink.
+                if self.recovering == 1:
+                    self.capture = self.capture.interrupted()
+            elif self.baseline is None and self.capture.reference is not None:
+                self.lost_at = None
                 self.baseline = token()
                 self.transition("live")
                 await self.broadcast()
-            else:
+            elif self.baseline is not None:
                 resumed = self.stage == "hold"
                 if resumed:
+                    self.lost_at = None
                     self.transition("live")
-                changed = has_ink != self.has_ink
-                self.has_ink = has_ink
+                changed = image is not None and not self.has_ink
+                self.has_ink = self.has_ink or image is not None
                 output_epoch = self.epoch
-                if resumed or changed:
+                if image is not None:
+                    self.pending_image = image
+                if resumed or changed or was_partial != self.plane.partial:
                     await self.broadcast()
                 if not self.current("camera", socket, output_epoch):
                     return
-                if image != self.last_mask:
+                # Pause can interrupt the broadcast. Keep the newest full image
+                # for resume, and discard it on finish or revocation.
+                if self.pending_image is not None:
                     self.rev += 1
-                    self.last_mask = image
-                    width, height = self.plane.size
+                    width, height = self.patch[2:] if self.patch else self.plane.size
                     packet = pack(
                         dict(
                             type="mask",
@@ -276,14 +330,15 @@ class Room:
                             height=height,
                             **binding,
                         ),
-                        image,
+                        self.pending_image,
                     )
+                    self.pending_image = None
                     await asyncio.wait_for(self.sockets["host"].send_bytes(packet), 4)
         await socket.send_json(
             dict(
                 type="receipt",
                 seq=self.seq,
-                outline=vision.writable_outline(self.plane) if self.stage == "live" else None,
+                outline=vision.writable_outline(self.plane, self.patch) if self.stage == "live" else None,
                 processingMs=round(1000 * (time.monotonic() - started), 1),
             )
         )

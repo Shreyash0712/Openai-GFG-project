@@ -10,14 +10,17 @@
 2. Frame all four dots with a little margin in the normal Android rear preview. Start nearly overhead. Check for glare and shadows as the writing hand moves. Record phone model, browser and support method.
 3. For an early one-handed trial brace an elbow and keep the camera near overhead, or ask a helper. Never balance an unsecured phone above the work surface.
 
-## Phase 1 trial
+## Phase 2 comparison
 
 Follow the [startup and pairing instructions](../README.md). The current build suggests corners and accepts manual corrections. Finish before changing targets. Repeat on the first page of the [practice worksheet](../assets/sample/decimals.pdf). Capture observations before closing the tab.
 
 1. Open the studio on the laptop. Pair privately using the QR or invitation link. Check the HTTPS destination before consenting to temporary camera processing. Use staged writing.
 2. Freeze the view. Verify upper left, upper right, lower right and lower left from the writer's perspective. Correct the numbers if needed. Check the rectified preview and confirm orientation.
 3. In whiteboard mode choose the full area. Lift your hand, click **Start ink** on the laptop and wait for **Write now**. Write “0.5 − 0.2 = 0.3” and draw a right-pointing arrow. A flipped arrow reveals orientation errors.
-4. With fixed support, nudge the sheet slightly and briefly obscure one dot. Confirm the board holds its last view, then resumes automatically with the same reference after you uncover the dot. Record any missed marks. Repeat handheld as a separate development observation.
+4. Cover the bottom-left dot for a few seconds. Write an exposed decimal and check the laptop **before uncovering the dot**. Cover earlier writing, reveal a fraction and nudge the sheet. Record missing symbols, extra edges, delays and taps. Repeat in a PDF answer box.
+5. Cover two dots. Check that the last good ink stays visible and new marks wait until all dots return. Pause on one device and resume on the other. Check that hiding the phone tab stops capture. Pair again if needed.
+6. Finish the answer. Choose a clear half under **Paper to capture** and a different PDF box under **Ink placement**. Start again. Confirm the unchanged sheet adds nothing. Write inside and outside the clear half. Only the inside mark should appear in the new box. The earlier answer should remain in place.
+7. Record support, pen, lighting, setup time and interruptions in the [Phase 2 record](evidence/stable-ink.md). Keep handheld, helper-held and mounted trials separate. Reserve independent sheets and sessions for evaluation.
 
 ## Once placement and editing exist
 

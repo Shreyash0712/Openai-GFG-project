@@ -21,6 +21,8 @@ Revision 2 replaces the earlier printed-sheet contracts while retaining their ID
 
 ## Functional requirements
 
+The laptop website owns editing, undo, redo, page navigation and durable notebook storage under FR-09, FR-10 and FR-17. Treat drawn symbols as handwriting even when they resemble controls. The [pen hover preview](phases/pen-hover.md) is a planned experiment outside the required release checks. Its display cannot trigger actions or supply ink.
+
 | ID | Behavior and acceptance criteria | Test |
 |---|---|---|
 | FR-01 | Use ordinary flat paper. Show four solid dot placement guidance. Propose the correct convex corner set automatically on at least 9 of 10 clear staged setups, highlight the top edge and require confirmation. Provide ordered four-tap correction with retry, mirrored preview protection and orientation check. No printed template. | T01 |

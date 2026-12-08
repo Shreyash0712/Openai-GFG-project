@@ -13,6 +13,10 @@
 
 The entrant confirmed real board and PDF ink, then reported bursts of delayed writing when a hand covered one corner. The revised [P2 plan](phases/02-stable-ink.md) changes FR-04 to allow continued capture with reliable partial alignment. Compare continuity and drift under T03, T04 and T09. Try page boundaries as an optional setup aid if time permits. Preserve assisted markers and prioritize required paper reuse. Review the estimate after measuring the first iteration.
 
+## Revision · 8 December 2026
+
+The entrant requested a [pen position preview](phases/pen-hover.md) and website-only editing and notebook memory. Plan an optional prototype after the P2 comparison. Check projected tip accuracy against actual first marks. P3 keeps history and durable state in the laptop browser. Drawn buttons and pen gestures have no command meaning. This planning change leaves release thresholds intact.
+
 ## Proposed engineering decisions
 
 | ID | Decision and rationale | Revisit when |
@@ -25,7 +29,7 @@ The entrant confirmed real board and PDF ink, then reported bursts of delayed wr
 | D06 | Use PDF.js locally for viewing, pdf-lib for a new annotated copy, IndexedDB for source and layers. Store native page transforms. | Supported PDFs have export drift, memory pressure or content loss. |
 | D07 | One writer, role-bound grants and normal window sharing. No remote PDF store. | Multiple editors become approved scope. |
 | D08 | Runnable release is the baseline. Hosting is optional. Publish only after authorization. | A trusted operator and budget are confirmed. |
-| D09 | Experiment with marker-free page boundaries in P2. Keep controls digital. Defer tip tracking, physical buttons, OCR and InkLift. | Review page detection reliability and fallback use before making it the default. |
+| D09 | Keep controls digital. Experiment separately with marker-free page boundaries and a temporary pen preview. Defer OCR and InkLift. | Review each experiment against physical accuracy and reliability before enabling it by default. |
 | D10 | Separate the physical reference, active group and destination. Finish before edits or target switches. | Users repeatedly misplace answers or cannot manage the interval boundary. |
 
 ## Risk register

@@ -209,7 +209,10 @@ export function Camera({ invitation }: { invitation: URLSearchParams }) {
               : stage === "reference"
                 ? "Sending · Lift your hand"
                 : stage === "hold"
-                  ? "Sending · Finding corners"
+                  ? "Sending · Checking paper"
+                  : stage === "verify" ? "Check sheet · Uploads stopped"
+                  : stage === "paused"
+                    ? "Paused · Uploads stopped"
                   : stage === "aligned"
                     ? "Aligned · Waiting for Start ink"
                     : "Setting up"}
@@ -229,7 +232,17 @@ export function Camera({ invitation }: { invitation: URLSearchParams }) {
           Wait for “Write now”. Anything already on the paper becomes the background.
         </p>
       )}
-      {stage === "live" && <p>Write inside the clear area. Lift your hand to reveal new marks.</p>}
+      {stage === "verify" && <button onClick={() => send({ type: "sameSheet", group: state?.group })}>Same sheet and orientation</button>}
+      {state?.group && stage !== "verify" && (
+        <button onClick={() => send({ type: stage === "paused" ? "resume" : "pause", group: state.group })}>
+          {stage === "paused" ? "Resume ink" : "Pause ink"}
+        </button>
+      )}
+      {stage === "paused" && <p>Keep the same sheet. Marks still visible when you resume can appear on the laptop.</p>}
+      {stage === "live" && (
+        <p>{state?.partial ? "Tracking three dots. Reveal the fourth soon. " : ""}
+          Write inside the clear area. Lift your hand to reveal new marks.</p>
+      )}
       {stage === "hold" && !state?.baseline && (
         <p>Keep your hand clear. Wait for “Write now” before writing.</p>
       )}
