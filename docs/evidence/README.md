@@ -1,17 +1,39 @@
 # PaperPilot · Codex Evidence Pack
 
-**P2 is active.** The [phone retest](first-ink.md#physical-retest) exposed interruptions during hand coverage. The [P2 comparison](stable-ink.md) records the synthetic regression and remaining physical checks. See the [lifecycle](../08-lifecycle.md) and [progress](../PROGRESS.md).
+[Run PaperPilot](../../README.md) · [Project decisions](../07-risks-and-decisions.md) · [Verification plan](../06-testing.md) · [GitHub checks](https://github.com/Shreyash0712/Openai-GFG-project/actions/workflows/check.yml)
 
-| Stage | Evidence available now | Still needed |
+## A short review path
+
+The entrant chose the problem, changed the design to ordinary paper, tested Android capture and reported the covered-corner failure. Codex inspected the repository, implemented the capture and editor changes, ran tests, inspected screenshots and prepared the commits. Git uses the entrant's configured identity. The assistance credit is a disclosure. The linked diffs, failures and reproducible checks let a reviewer evaluate the work.
+
+1. Read the [original phone report](first-ink.md#physical-retest) and inspect [Phase 1](https://github.com/Shreyash0712/Openai-GFG-project/commit/698b8d34b016f0e670dedb6315e83af5b91c8c39).
+2. Compare the [Phase 2 changes](https://github.com/Shreyash0712/Openai-GFG-project/commit/a1a70cb20e9a6aff79f7f62b4a9349386ec9ce90) with the [before-and-after observations](stable-ink.md). The original browser assertion waited until the corner returned. Codex moved the check earlier, reproduced a five-second timeout, then verified the actual decimal pixel while the corner stayed covered. The entrant later confirmed the improvement on Android.
+3. Inspect the [Phase 3 commit](https://github.com/Shreyash0712/Openai-GFG-project/commit/0dcda2ef2fa45f48723d312f393b7382653f1b65) and the [editor and recovery record](notebooks.md). Run `npm.cmd run check` from the repository root after setup. The two-client lesson includes connection loss, real IndexedDB writes, a simulated quota error and an interrupted answer.
+
+## Where Codex contributed
+
+| Stage | Decision, tool and evidence |
+|---|---|
+| Understand | The entrant described delays during natural writing. Codex compared that report with the existing test and found the missing observation during coverage. [Phone notes](first-ink.md) |
+| Plan | The entrant chose browser controls and ordinary paper. Codex separated camera capture, local history and an optional [pen position experiment](../phases/pen-hover.md). |
+| Build | Codex edited [registration](../../service/app/vision.py), [ink confirmation](../../service/app/capture.py), [room barriers](../../service/app/rooms.py) and [browser storage](../../web/src/storage.ts). Each has a separate responsibility that can be tested independently. |
+| Test | Generated scenes reproduce coverage without storing a real lesson. WebSocket tests exercise delayed work. Chrome tests use two clients because a passing image algorithm alone cannot establish that the laptop displayed the right mark. [Lesson](../../tests/e2e/lesson.spec.ts) |
+| Review | A synthetic stationary line left 3,396 pixels. Codex added a narrow silhouette filter and a thin-line regression. Screenshot review also caught a test destination extending beyond a printed box. [Limits and probes](stable-ink.md) |
+| Document | Codex updated [setup and recovery](../../README.md), [progress](../PROGRESS.md) and [contributor guidance](../../AGENTS.md). The notes distinguish human trials from automation. |
+| Ship | Source milestones are tracked in Git. A packaged, independently verified competition release remains open. See the [submission checklist](../submission.md). |
+| Automate | The [read-only CI workflow](../../.github/workflows/check.yml) runs the same build and tests on Windows for main pushes and pull requests. Verify the hosted run and retain a real caught regression before claiming release automation. |
+
+## Model and effort record
+
+The work used OpenAI Codex in the desktop project. The exact selected model and reasoning-effort settings for these sessions were not independently recorded. No settings have been inferred from the output.
+
+| Session and summarized request | Why this approach was used | Human check |
 |---|---|---|
-| Understand | [Selected problem and assumptions](../00-overview.md), [constraints](../07-risks-and-decisions.md) | Direct user observation, mounted baseline and placement trial |
-| Plan | [Requirements](../01-requirements.md), [flows](../02-user-flows.md), [architecture](../03-architecture.md), [test design](../06-testing.md) | Review after physical trial |
-| Build | [Local first ink](first-ink.md) | Physical demo and revision link |
-| Test | [Synthetic checks](first-ink.md) | Physical trials and benchmark report |
-| Review | [First fixes](first-ink.md) | Entrant review |
-| Document | [Setup and limitations](../../README.md) | Physical trial notes |
-| Ship | Pending | Release URL, version, clean-install report |
-| Automate | Pending | Workflow definition and actual regression run links |
+| Dec 6–7 · Turn the teaching idea into a plan and prove first ink | Repository instructions, linked requirements and a small end-to-end implementation made phone feasibility testable early | Entrant tested board and PDF and reported ring detection and coverage issues |
+| Dec 8 · Improve continuous writing and audit the result | Deterministic OpenCV scenes isolate drift. Playwright checks the laptop pixels. A separate requirements review exposed the lock-count mismatch and ambiguous sheet identity. | Entrant confirmed covered-corner operation on Android. Later safeguards still need a retest |
+| Dec 8–9 · Keep controls on the website, implement recovery and record the work | Code edits, failure injection, browser reloads and screenshot inspection test storage and user-visible behavior together | Physical two-page review pending |
+
+For future sessions, capture a cropped view of the actual Codex model and effort selector, a short task excerpt and the resulting diff or test output. Record why that setting suited the task, any switch and what changed. Link the dated artifact to its commit. Redact account details, local paths, tokens, QR codes and unrelated conversations. Keep raw recordings private until reviewed.
 
 ## Original planning record
 

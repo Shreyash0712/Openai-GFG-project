@@ -19,3 +19,8 @@ When adding the first tests, document the framework, test location, naming patte
 ## Commits and Pull Requests
 
 There is no Git history to establish a commit convention. Once Git is initialized, use short, imperative commit summaries such as `Add local setup instructions`. In pull requests, describe the change, record the checks you ran, and link related issues when available. Include screenshots for visible changes.
+
+
+## Codex competition evidence
+
+For substantial changes, maintain the evidence index under `docs/evidence/`. Record the entrant's decision, a sanitized task summary, the Codex capability used and why, the observed failure or constraint, the change, and the checks actually run. Link the relevant commit or test and distinguish device reports from simulations. Record the displayed model and reasoning effort only when verified. Leave unknown settings explicit. Keep private chats, credentials, pairing codes and personal recordings out of Git.
