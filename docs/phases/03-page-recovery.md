@@ -1,6 +1,6 @@
 # P3 · Editable whiteboard, durable groups and recovery
 
-Dec 16–19 · 19–26 hours · Build, Test, Review, Document
+Original estimate Dec 16–19 · 19–26 hours. [Implementation and verification](../evidence/notebooks.md) recorded 9 December. The physical lesson remains open.
 
 **Goal.** Complete a multi-page whiteboard lesson with reversible editing, durable history and explicit recovery. **In.** Shared editor, immutable source masks, local notebook, group barriers and reconnection. **Out.** General PDF export, accounts and cloud history.
 

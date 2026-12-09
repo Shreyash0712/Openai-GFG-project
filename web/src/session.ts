@@ -3,7 +3,20 @@ import type { Point } from "./geometry";
 
 export type Grant = { room: string; token: string };
 export type State = {
-  state: "preview" | "frozen" | "review" | "aligned" | "reference" | "live" | "hold" | "paused" | "verify";
+  state:
+    | "preview"
+    | "frozen"
+    | "review"
+    | "aligned"
+    | "reference"
+    | "live"
+    | "hold"
+    | "paused"
+    | "verify"
+    | "detached"
+    | "finishing";
+  rev: number;
+  savedRev: number;
   partial: boolean;
   epoch: number;
   paired: boolean;
@@ -18,6 +31,7 @@ export type State = {
   hasInk: boolean;
 };
 export type Packet = {
+  state: State["state"];
   type: string;
   epoch: number;
   group: string;
@@ -53,57 +67,99 @@ export function useRoom(
   grant: Grant | null,
   onPacket: (header: Packet, image?: Blob) => void,
   onClose: () => void,
+  reconnect = false,
 ) {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
   const socket = useRef<WebSocket | null>(null);
   const handlers = useRef({ onPacket, onClose });
   handlers.current = { onPacket, onClose };
+  const epoch = useRef(0);
   useEffect(() => {
     if (!grant) return;
-    setError("");
-    const ws = new WebSocket(
-      location.origin.replace(/^http/, "ws") + api + "/" + grant.room + "/stream",
-    );
-    socket.current = ws;
-    ws.binaryType = "arraybuffer";
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", v: 1, token: grant.token }));
-    ws.onmessage = (event) => {
-      if (typeof event.data === "string") {
-        const msg = JSON.parse(event.data);
-        if (msg.type === "state") {
-          setState(msg);
-          setError("");
+    const credentials = grant;
+    let cancelled = false,
+      attempts = 0,
+      timer = 0;
+    function connect() {
+      const grant = credentials;
+      setError("");
+      const ws = new WebSocket(
+        location.origin.replace(/^http/, "ws") + api + "/" + grant.room + "/stream",
+      );
+      socket.current = ws;
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => ws.send(JSON.stringify({ type: "hello", v: 1, token: grant.token }));
+      ws.onmessage = (event) => {
+        if (cancelled || socket.current !== ws) return;
+        if (typeof event.data === "string") {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "state") {
+            attempts = 0;
+            epoch.current = msg.epoch;
+            setState(msg);
+            setError("");
+          }
+          if (msg.type === "error") setError(msg.reason);
+          handlers.current.onPacket(msg);
+        } else {
+          const length = new DataView(event.data).getUint32(0);
+          const header = JSON.parse(new TextDecoder().decode(event.data.slice(4, 4 + length)));
+          if (header.type === "mask") {
+            if (header.epoch !== epoch.current) return;
+            setState((old) =>
+              old &&
+              old.group === header.group &&
+              old.epoch === header.epoch &&
+              header.rev > old.rev
+                ? { ...old, rev: header.rev }
+                : old,
+            );
+          }
+          handlers.current.onPacket(
+            header,
+            new Blob([event.data.slice(4 + length)], {
+              type: header.type === "preview" ? "image/jpeg" : "image/png",
+            }),
+          );
         }
-        if (msg.type === "error") setError(msg.reason);
-        handlers.current.onPacket(msg);
-      } else {
-        const length = new DataView(event.data).getUint32(0);
-        const header = JSON.parse(new TextDecoder().decode(event.data.slice(4, 4 + length)));
-        handlers.current.onPacket(
-          header,
-          new Blob([event.data.slice(4 + length)], {
-            type: header.type === "preview" ? "image/jpeg" : "image/png",
-          }),
-        );
-      }
-    };
-    ws.onclose = () => {
-      if (socket.current !== ws) return;
-      setState(null);
-      setError("Connection closed. Pair again to continue.");
-      handlers.current.onClose();
-    };
+      };
+      ws.onclose = (event) => {
+        if (cancelled || socket.current !== ws) return;
+        if (reconnect && event.code !== 1008 && attempts < 6) {
+          setError("Connection interrupted. Reconnecting to the room…");
+          timer = window.setTimeout(
+            connect,
+            Math.min(15000, 1000 * 2 ** attempts++) + Math.random() * 250,
+          );
+          return;
+        }
+        setState(null);
+        setError("Connection closed. Pair again to continue.");
+        handlers.current.onClose();
+      };
+    }
+    connect();
     return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      socket.current?.close();
       socket.current = null;
-      ws.close();
       setState(null);
     };
   }, [grant]);
   function send(message: object | Blob) {
     const ws = socket.current;
     if (!state || ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount > 1048576) return false;
-    ws.send(message instanceof Blob ? message : JSON.stringify({ ...message, epoch: state.epoch }));
+    ws.send(
+      message instanceof Blob
+        ? message
+        : JSON.stringify({
+            ...message,
+            epoch: epoch.current,
+            ...(Object.hasOwn(message, "rev") ? {} : { commandId: crypto.randomUUID() }),
+          }),
+    );
     setError("");
     return true;
   }

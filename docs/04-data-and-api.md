@@ -2,7 +2,7 @@
 
 [Architecture](03-architecture.md) · [Flows](02-user-flows.md) · [Verification](06-testing.md)
 
-Examples describe the intended release protocol. Bracketed credentials are deliberately unusable. The [P1 implementation notes](evidence/first-ink.md) describe the current subset.
+Examples describe the intended release protocol. Bracketed credentials are deliberately unusable. The [P3 implementation notes](evidence/notebooks.md) describe the current subset. The examples below include planned release behavior.
 
 ## Ownership and data model
 

@@ -14,8 +14,16 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   browser,
   baseURL,
 }, info) => {
+  test.setTimeout(120000);
   const laptop = page;
   await laptop.addInitScript(() => {
+    const NativeSocket = window.WebSocket;
+    window.WebSocket = class extends NativeSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        Object.assign(window, { dropConnection: () => this.close(4000, "Test interruption") });
+      }
+    };
     let copied = "";
     Object.defineProperty(navigator, "clipboard", {
       value: {
@@ -34,9 +42,11 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   console.log("Chrome", browser.version());
   const timings: number[] = [];
   let uploads = 0;
-  phone.on("websocket", (ws) => ws.on("framesent", ({ payload }) => {
-    if (typeof payload !== "string") uploads++;
-  }));
+  phone.on("websocket", (ws) =>
+    ws.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string") uploads++;
+    }),
+  );
   phone.on("websocket", (ws) =>
     ws.on("framereceived", ({ payload }) => {
       if (typeof payload !== "string") return;
@@ -78,6 +88,12 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
       ctx.stroke();
     }
     Object.assign(window, {
+      drawControls: () => {
+        ctx.fillStyle = "#102761";
+        ctx.font = "26px Georgia";
+        ctx.fillText("↶   Save   Next", 270, 445);
+        ctx.strokeRect(381, 417, 78, 36);
+      },
       extraMarks: () => {
         ctx.fillStyle = "black";
         ctx.fillRect(205, 395, 60, 3);
@@ -182,7 +198,16 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
       const stopped = uploads;
       await phone.waitForTimeout(650); // Observe three scheduled capture periods.
       expect(uploads).toBe(stopped);
+      await expect(laptop.getByText("Saved on this device")).toBeVisible();
+      await laptop.reload();
+      await expect(laptop.getByText("Paused · Uploads stopped").first()).toBeVisible();
+      await expect(ink).toHaveCount(1);
       await phone.getByRole("button", { name: "Resume ink" }).click();
+      await expect(laptop.getByRole("status")).toHaveText("Live · Ink detected");
+      await laptop.evaluate(() => (window as any).dropConnection());
+      await expect(phone.getByText("Paused · Uploads stopped")).toBeVisible();
+      await expect(laptop.getByRole("button", { name: "Resume ink" })).toBeVisible();
+      await laptop.getByRole("button", { name: "Resume ink" }).click();
       await expect(laptop.getByRole("status")).toHaveText("Live · Ink detected");
     }
     await laptop.getByText("Finish ink").click();
@@ -190,12 +215,67 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   }
   await write(180);
   await laptop.screenshot({ path: info.outputPath("board.png") });
+  await laptop.getByRole("button", { name: "Edit answer 1" }).click();
+  await laptop.getByLabel("Ink color").fill("#bb2244");
+  await laptop.getByLabel("Line weight").selectOption("1");
+  await laptop.getByText("Position and size").click();
+  await laptop.getByLabel("Ink width").fill("540");
+  await laptop.getByLabel("Ink x", { exact: true }).fill("100");
+  await laptop.getByText("Apply position").click();
+  await laptop.getByText("Erase region").click();
+  await laptop.getByLabel("Erase width %").fill("100");
+  await laptop.getByLabel("Erase height %").fill("100");
+  await laptop.getByText("Apply erase").click();
+  async function pixels() {
+    return ink
+      .evaluate((img: HTMLImageElement) => {
+        if (!img.complete || !img.naturalWidth) return -1;
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 4 === 3 && v > 0)
+          .length;
+      })
+      .catch(() => -1);
+  }
+  await expect.poll(pixels).toBe(0);
+  await laptop.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(pixels).toBeGreaterThan(400);
+  await laptop.getByText("Add page").click();
+  await expect(ink).toHaveCount(0);
+  await laptop.getByText("Start ink", { exact: true }).click();
+  await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
+  await phone.evaluate(() => (window as any).drawControls());
+  await expect.poll(pixels).toBeGreaterThan(100);
+  await expect(laptop.getByRole("button", { name: "Page 2" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(laptop.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  await laptop.getByText("Finish ink").click();
+  await expect(laptop.getByText("Paper aligned")).toBeVisible();
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
+  await laptop.reload();
+  await laptop.getByRole("button", { name: "Page 1", exact: true }).click();
+  await expect.poll(pixels).toBeGreaterThan(400);
+  await laptop.getByRole("button", { name: "Edit answer 1" }).click();
+  await expect(laptop.getByLabel("Ink color")).toHaveValue("#bb2244");
+  await expect(laptop.getByLabel("Line weight")).toHaveValue("1");
+  await laptop.screenshot({ path: info.outputPath("editor.png") });
+  await laptop.getByText("Delete answer").click();
+  await expect(ink).toHaveCount(0);
+  await laptop.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(ink).toHaveCount(1);
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
   laptop.on("dialog", (dialog) => dialog.accept());
   traffic.length = 0;
   await laptop.locator("input[type=file]").setInputFiles("assets/sample/decimals.pdf");
-  await expect(laptop.getByText("decimals.pdf")).toBeVisible();
+  await expect(laptop.getByRole("heading", { name: "decimals.pdf" })).toBeVisible();
   await laptop.getByText("Select area").click();
   const paper = laptop.locator(".page");
+  await expect(laptop.locator(".page canvas")).toHaveCount(1);
   const b = (await paper.boundingBox())!;
   // Verify the target against the actual raster, independently of the overlay.
   const border = await laptop.locator(".page canvas").evaluate((canvas: HTMLCanvasElement) => {
@@ -233,11 +313,13 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   for (const item of traffic) {
     if (item.startsWith("WS ")) {
       const message = JSON.parse(item.slice(3));
-      expect(["arm", "finish", "pause", "resume"]).toContain(message.type);
+      expect(["arm", "finish", "pause", "resume", "saved"]).toContain(message.type);
       expect(Object.keys(message).sort()).toEqual(
         message.type === "arm"
-          ? ["calibration", "epoch", "group", "type"]
-          : ["epoch", "group", "type"],
+          ? ["calibration", "commandId", "epoch", "group", "patch", "type"]
+          : message.type === "saved"
+            ? ["epoch", "group", "rev", "type"]
+            : ["commandId", "epoch", "group", "type"],
       );
     } else if (!item.startsWith("GET blob:")) {
       expect(item).toMatch(/^GET https:\/\/127\.0\.0\.1:18443\/assets\/[\w.-]+ $/);
@@ -256,34 +338,63 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   await laptop.getByRole("button", { name: "Start ink" }).click();
   await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
   await expect(ink).toHaveCount(1);
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
+  await laptop.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      IDBObjectStore.prototype.put = put;
+      throw new DOMException("Test active save failure", "QuotaExceededError");
+    };
+  });
   await phone.evaluate(() => (window as any).extraMarks());
+  await expect(laptop.getByText("Retry save")).toBeVisible();
+  await expect(phone.getByText("Paused · Uploads stopped")).toBeVisible();
+  await laptop.getByText("Retry save").click();
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
   await expect(ink).toHaveCount(2);
   const first = (await ink.first().boundingBox())!;
   const second = (await ink.last().boundingBox())!;
   expect(second.y + second.height).toBeLessThan(first.y);
-  await expect.poll(() => ink.last().evaluate((img: HTMLImageElement) => {
-    if (img.naturalWidth !== 440 || img.naturalHeight !== 660) return false;
-    const canvas = document.createElement("canvas");
-    canvas.width = 440;
-    canvas.height = 660;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    const data = ctx.getImageData(0, 0, 440, 660).data;
-    let count = 0;
-    for (let i = 3; i < data.length; i += 4) {
-      if (!data[i]) continue;
-      const x = Math.floor(i / 4) % 440, y = Math.floor(i / 1760);
-      if (x < 165 || x > 274 || y < 470 || y > 490) return false;
-      count++;
-    }
-    return count > 100;
-  })).toBe(true);
+  await expect
+    .poll(() =>
+      ink.last().evaluate((img: HTMLImageElement) => {
+        if (img.naturalWidth !== 440 || img.naturalHeight !== 660) return false;
+        const canvas = document.createElement("canvas");
+        canvas.width = 440;
+        canvas.height = 660;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, 440, 660).data;
+        let count = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          if (!data[i]) continue;
+          const x = Math.floor(i / 4) % 440,
+            y = Math.floor(i / 1760);
+          if (x < 165 || x > 274 || y < 470 || y > 490) return false;
+          count++;
+        }
+        return count > 100;
+      }),
+    )
+    .toBe(true);
   await laptop.getByText("Finish ink").click();
   await expect(laptop.getByText("Paper aligned")).toBeVisible();
   await laptop.screenshot({ path: info.outputPath("reuse.png") });
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
+  await laptop.reload();
+  await expect(laptop.locator(".page canvas")).toHaveCount(1);
+  await expect(ink).toHaveCount(2);
+  await laptop.getByRole("button", { name: "Start ink" }).click();
+  await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
+  await phone.evaluate(() => (window as any).write(315));
+  await expect(ink).toHaveCount(3);
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
   await phone.getByRole("button", { name: "Stop" }).click();
   expect(await phone.evaluate(() => (window as any).track.readyState)).toBe("ended");
-  await expect(laptop.getByText("Phone disconnected")).toBeVisible();
+  await expect(laptop.getByRole("status")).toHaveText("Phone disconnected");
+  await laptop.getByText("Finish ink").click();
+  await expect(laptop.getByText(/Interrupted answer retained/)).toBeVisible();
+  await expect(ink).toHaveCount(3);
   await laptop.getByText("End room").click();
   await expect(laptop.getByText("Pair phone", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);

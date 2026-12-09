@@ -45,7 +45,11 @@ async def revoke(room):
     socket = room.sockets.pop("camera", None)
     room.camera = room.invite = None
     room.seq = -1
-    room.reset()
+    if room.group:
+        room.capture = room.capture.interrupted()
+        room.transition("detached", "Phone disconnected. Finish the interrupted answer and pair again.")
+    else:
+        room.reset()
     await close(socket)
     await room.broadcast()
 
@@ -189,6 +193,8 @@ async def claim(room_id: str, request: Request):
 @app.post(base + "/{room_id}/invites", status_code=201)
 async def renew(room_id: str, request: Request):
     room = host(request, room_id)
+    if room.group:
+        raise HTTPException(409, "Finish the interrupted answer first.")
     if room.camera:
         raise HTTPException(409, "Disconnect the paired phone first.")
     room.active = time.monotonic()
@@ -240,11 +246,18 @@ async def stream(socket: WebSocket, room_id: str):
             role = next(
                 (r for r in ("host", "camera") if matches(hello["token"], getattr(room, r))), None
             )
+        # A reload can authenticate before the old host socket finishes closing.
+        # Ask the new tab to retry without evicting the current writer.
+        if role == "host" and role in room.sockets:
+            await socket.close(1013)
+            return
         if not role or role in room.sockets or (role == "camera" and "host" not in room.sockets):
             await socket.close(1008)
             return
         room.sockets[role] = socket
         await room.broadcast()
+        if role == "host":
+            await room.snapshot(socket)
         arrivals = deque()
         strikes = 0
         while True:
@@ -281,7 +294,9 @@ async def stream(socket: WebSocket, room_id: str):
     finally:
         if room and room.sockets.get(role) is socket:
             if role == "host":
-                await end(room)
+                room.sockets.pop("host", None)
+                room.suspend("Laptop disconnected. Reconnect to resume.")
+                await room.broadcast()
             else:
                 await revoke(room)
 

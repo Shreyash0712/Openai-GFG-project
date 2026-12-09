@@ -107,11 +107,14 @@ def test_capture_barriers(client):
         phone.send_json(dict(type="confirm", epoch=state["epoch"], sample=state["sample"]))
         state = phone.receive_json()
         host.receive_json()
-        host.send_json(
-            dict(type="arm", epoch=state["epoch"], group="one", calibration=state["calibration"])
-        )
+        arm = dict(type="arm", epoch=state["epoch"], group="one", calibration=state["calibration"], commandId="start")
+        host.send_json(arm)
         state = phone.receive_json()
         host.receive_json()
+        host.send_json(arm)
+        assert host.receive_json()["epoch"] == state["epoch"]
+        host.send_json({**arm, "group": "other"})
+        assert host.receive_json()["type"] == "error"
         # Lose a corner before the baseline. The first recovered frame must
         # never be interpreted as writing against a missing reference.
         sheet[:90, :100] = 255
@@ -177,6 +180,12 @@ def test_capture_barriers(client):
         state = host.receive_json()
         assert state["state"] == phone.receive_json()["state"] == "hold"
         host.send_json(dict(type="finish", group="one", epoch=state["epoch"]))
+        assert unpack(host.receive_bytes())[0]["rev"] == 2
+        state = host.receive_json()
+        assert state["state"] == phone.receive_json()["state"] == "finishing"
+        host.send_json(dict(type="saved", group="one", epoch=state["epoch"], rev=3))
+        assert host.receive_json()["type"] == "error"
+        host.send_json(dict(type="saved", group="one", epoch=state["epoch"], rev=2))
         assert host.receive_json()["group"] is None
         phone.receive_json()
         phone.send_bytes(stale)
@@ -241,7 +250,28 @@ def test_boundary_during_processing_drops_old_result(monkeypatch, boundary):
         release.set()
         await job
         host.send_bytes.assert_not_awaited()
-        assert room.group == {"finish": "new", "pause": "old", "revoke": None}[boundary]
+        assert room.group == {"finish": "new", "pause": "old", "revoke": "old"}[boundary]
         assert room.rev == 0 and room.capture.tentative is None
 
     asyncio.run(scenario())
+
+
+def test_reconnecting_host_gets_latest_snapshot_and_duplicate_host_retries(client):
+    data, url = create(client)
+    room = main.rooms[data["room"]]
+    with connect(client, url) as first:
+        hello(first, data["host"])
+        with connect(client, url) as duplicate, pytest.raises(WebSocketDisconnect) as closed:
+            hello(duplicate, data["host"])
+        assert closed.value.code == 1013
+        room.group, room.calibration, room.baseline = "answer", "sheet", "ref"
+        room.patch = (0, 0, 100, 80)
+        room.latest, room.rev = b"latest-mask", 4
+        room.transition("live")
+    with connect(client, url) as second:
+        state = hello(second, data["host"])
+        assert state["state"] == "paused" and state["rev"] == 4
+        header, image = unpack(second.receive_bytes())
+        assert image == b"latest-mask"
+        assert header["group"] == "answer" and header["epoch"] == state["epoch"]
+        assert (header["width"], header["height"]) == (100, 80)

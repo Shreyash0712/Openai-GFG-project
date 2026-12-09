@@ -473,3 +473,130 @@ footer {
     gap: 4px;
   }
 }
+
+.activeArea {
+  display: block;
+  font-weight: 600;
+}
+.saveState {
+  color: #315a48;
+  font-size: 14px;
+}
+.pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 24px;
+  background: #f9fafc;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.pages > svg {
+  color: #53677f;
+  width: 18px;
+  flex: none;
+}
+.pages button {
+  flex: none;
+  padding: 4px 12px;
+}
+.pages [aria-current] {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: #eaf1ff;
+  opacity: 1;
+}
+.mini {
+  width: 22px;
+  height: 30px;
+  position: relative;
+  background: white;
+  border: 1px solid #98a9be;
+}
+.miniInk {
+  position: absolute;
+}
+.editor {
+  background: #f7faff;
+}
+.editor h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor h2 svg {
+  width: 17px;
+}
+.inspector {
+  display: grid;
+  gap: 10px;
+}
+.inspector input[type="color"] {
+  height: 42px;
+  padding: 4px;
+}
+.notice {
+  padding: 10px 20px;
+  background: #fff4d9;
+  color: #613f00;
+}
+.notice button {
+  margin-left: 12px;
+}
+button.hit,
+button.hit:hover:enabled {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.hit:hover:enabled {
+  outline: 1px dashed var(--blue);
+}
+.handles {
+  position: absolute;
+  touch-action: none;
+  cursor: move;
+  outline: 2px solid var(--blue);
+}
+.handles i {
+  position: absolute;
+  bottom: -9px;
+  right: -9px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid white;
+  background: var(--blue);
+  border-radius: 5px;
+  cursor: nwse-resize;
+}
+.handles.cutting {
+  cursor: crosshair;
+}
+.handles span {
+  position: absolute;
+  pointer-events: none;
+  background: #b8203244;
+  outline: 1px solid #af2633;
+}
+.work,
+aside,
+section,
+label,
+select {
+  min-width: 0;
+}
+select {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .pages {
+    padding: 8px 12px;
+  }
+  .studio header .row {
+    gap: 6px;
+  }
+}

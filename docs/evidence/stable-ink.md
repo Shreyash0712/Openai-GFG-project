@@ -57,7 +57,7 @@ On an 801 × 601 blank sheet with identical dots at x = 80 and 720, y = 60 and 5
 The [hover experiment](../phases/pen-hover.md) is planned separately. Its cursor cannot resolve contact by itself. Keep P2 open until the capture gaps and physical review are addressed.
 
 
-## Android result and follow-up fixes � 8 December 2026
+## Android result and follow-up fixes · 8 December 2026
 
 The entrant personally tested Android capture and confirmed writing worked with one dot covered. The entrant requested progression through P3. This supersedes the earlier pending status for that scenario. No additional device timings, support conditions or separate surface results were supplied.
 

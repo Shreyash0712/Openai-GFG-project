@@ -73,6 +73,8 @@ class Room:
         self.created = self.active = time.monotonic()
         self.epoch = 0
         self.seq = -1
+        self.commands = {}
+        self.used_groups = set()
         self.reset()
 
     def remaining(self):
@@ -98,11 +100,13 @@ class Room:
     def finish(self):
         self.group = self.baseline = self.patch = None
         self.capture = Capture()
-        self.pending_image = None
         self.has_ink = False
         self.recovering = 0
         self.lost_at = None
-        self.rev = 0
+        self.rev = self.saved_rev = 0
+        self.latest = None
+        if getattr(self, "stage", None) in ("detached", "finishing") and not self.camera:
+            self.plane = self.calibration = None
         self.transition("aligned" if self.calibration else "preview")
 
     def state(self, role):
@@ -120,6 +124,7 @@ class Room:
             sample=self.sample if role == "camera" else None,
             suggestion=self.suggestion if role == "camera" and self.stage == "frozen" else [],
             hasInk=self.has_ink,
+            rev=self.rev, savedRev=self.saved_rev,
             partial=bool(self.stage == "live" and self.plane and self.plane.partial),
         )
 
@@ -130,9 +135,48 @@ class Room:
     def current(self, role, socket, epoch):
         return self.sockets.get(role) is socket and self.epoch == epoch and self.remaining() > 0
 
+    async def snapshot(self, socket):
+        if self.latest is None:
+            return
+        width, height = self.patch[2:] if self.patch else self.plane.size
+        header = dict(type="mask", epoch=self.epoch, group=self.group,
+                      calibration=self.calibration, baseline=self.baseline,
+                      rev=self.rev, width=width, height=height)
+        await asyncio.wait_for(socket.send_bytes(pack(header, self.latest)), 4)
+
+    def suspend(self, reason):
+        if self.group and self.stage not in ("finishing", "verify", "detached"):
+            self.capture = self.capture.interrupted()
+            self.recovering = 0
+            self.transition("paused", reason)
+
     async def command(self, role, socket, msg):
         kind = msg.get("type")
         epoch = msg.get("epoch")
+        if self.sockets.get(role) is not socket or self.remaining() <= 0:
+            raise ValueError("Connection expired.")
+        command_id = msg.get("commandId")
+        if command_id is not None:
+            if not isinstance(command_id, str) or not 1 <= len(command_id) <= 64:
+                raise ValueError("Invalid command identifier.")
+            msg = {k: v for k, v in msg.items() if k != "commandId"}
+            previous = self.commands.get((role, command_id))
+            if previous is not None:
+                if previous != msg or self.sockets.get(role) is not socket:
+                    raise ValueError("Conflicting command.")
+                await socket.send_json(self.state(role))
+                return
+        if role == "host" and kind == "saved" and self.sockets.get(role) is socket:
+            # A durable acknowledgement may cross a pause or finish epoch.
+            if (msg.keys() != {"type", "epoch", "group", "rev"} or not self.group
+                    or msg["group"] != self.group or type(msg["rev"]) is not int
+                    or not 0 <= msg["rev"] <= self.rev):
+                raise ValueError("Invalid saved revision.")
+            self.saved_rev = max(self.saved_rev, msg["rev"])
+            if self.stage == "finishing" and self.saved_rev == self.rev:
+                self.finish()
+                await self.broadcast()
+            return
         if not self.current(role, socket, epoch):
             raise ValueError("State changed. Try again.")
         fields = {
@@ -156,6 +200,7 @@ class Room:
             if (
                 not isinstance(group, str)
                 or not 1 <= len(group) <= 64
+                or group in self.used_groups
                 or msg["calibration"] != self.calibration
             ):
                 raise ValueError("Invalid binding.")
@@ -169,11 +214,14 @@ class Room:
                         or y + h > self.plane.size[1]):
                     raise ValueError("Keep the writing area inside the paper.")
                 self.patch = tuple(patch)
+            self.used_groups.add(group)
             self.group = group
             self.transition("reference")
         elif kind == "sameSheet" and self.stage == "verify" and msg["group"] == self.group:
             self.lost_at = None
             self.transition("hold", "Show all four dots and keep the sheet steady.")
+        elif kind == "resume" and "host" not in self.sockets:
+            raise ValueError("Reconnect the laptop first.")
         elif kind in ("pause", "resume") and self.group and msg["group"] == self.group:
             if kind == "pause" and self.stage in ("reference", "live", "hold"):
                 self.capture = self.capture.interrupted()
@@ -187,7 +235,11 @@ class Room:
             else:
                 raise ValueError("Capture state changed.")
         elif role == "host" and kind == "finish" and self.group and msg["group"] == self.group:
-            self.finish()
+            if self.saved_rev < self.rev:
+                self.transition("finishing", "Waiting for the laptop to save the final ink.")
+                await self.snapshot(socket)
+            else:
+                self.finish()
         elif role == "camera" and kind == "retake" and not self.group:
             self.reset()
         elif role == "camera" and kind in ("calibrate", "confirm"):
@@ -228,6 +280,10 @@ class Room:
                 raise ValueError("Retake the photo.")
         else:
             raise ValueError("Command unavailable for this device or stage.")
+        if command_id:
+            self.commands[role, command_id] = msg
+            if len(self.commands) > 128:
+                self.commands.pop(next(iter(self.commands)))
         await self.broadcast()
 
     async def frame(self, socket, data):
@@ -311,29 +367,14 @@ class Room:
                 self.has_ink = self.has_ink or image is not None
                 output_epoch = self.epoch
                 if image is not None:
-                    self.pending_image = image
+                    self.rev += 1
+                    self.latest = image
                 if resumed or changed or was_partial != self.plane.partial:
                     await self.broadcast()
                 if not self.current("camera", socket, output_epoch):
                     return
-                # Pause can interrupt the broadcast. Keep the newest full image
-                # for resume, and discard it on finish or revocation.
-                if self.pending_image is not None:
-                    self.rev += 1
-                    width, height = self.patch[2:] if self.patch else self.plane.size
-                    packet = pack(
-                        dict(
-                            type="mask",
-                            epoch=self.epoch,
-                            rev=self.rev,
-                            width=width,
-                            height=height,
-                            **binding,
-                        ),
-                        self.pending_image,
-                    )
-                    self.pending_image = None
-                    await asyncio.wait_for(self.sockets["host"].send_bytes(packet), 4)
+                if image is not None and "host" in self.sockets:
+                    await self.snapshot(self.sockets["host"])
         await socket.send_json(
             dict(
                 type="receipt",
