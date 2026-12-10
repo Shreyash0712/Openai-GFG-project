@@ -21,7 +21,7 @@ The entrant chose the problem, changed the design to ordinary paper, tested Andr
 | Review | A synthetic stationary line left 3,396 pixels. Codex added a narrow silhouette filter and a thin-line regression. Screenshot review also caught a test destination extending beyond a printed box. [Limits and probes](stable-ink.md) |
 | Document | Codex updated [setup and recovery](../../README.md), [progress](../PROGRESS.md) and [contributor guidance](../../AGENTS.md). The notes distinguish human trials from automation. |
 | Ship | Source milestones are tracked in Git. A packaged, independently verified competition release remains open. See the [submission checklist](../submission.md). |
-| Automate | The [read-only CI workflow](../../.github/workflows/check.yml) runs the same build and tests on Windows for main pushes and pull requests. Verify the hosted run and retain a real caught regression before claiming release automation. |
+| Automate | The [Windows workflow](../../.github/workflows/check.yml) caught a [worksheet import failure](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48331846294). The [corrected build passed](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48485129406). |
 
 ## Model and effort record
 
@@ -42,6 +42,8 @@ The entrant made the repository public and requested visible Codex attribution. 
 The [first hosted run](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48331846294) failed while waiting for the worksheet title. Codex compared the local fixture with a fresh Windows-style checkout. Line-ending conversion grew the PDF from 2,626 to 2,719 bytes and invalidated its cross-reference offset. Disabling conversion restored the original SHA-256. A [regression test](../../tests/integration/test_worksheet.py) checks that offset. Some readers can recover a damaged table, so this finding alone cannot explain the browser failure. The browser lesson now uses the visible file chooser and reports import errors directly. The workflow separates build, unit and Chrome results for review.
 
 The [diagnostic run](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48484789207) still failed. It exposed a second problem when Chrome tried to import the PDF.js module worker. Codex simulated a Windows file association that labels the worker as generic binary data. The [focused server test](../../tests/integration/test_room.py) failed, so the service now explicitly serves bundled modules as JavaScript while retaining strict content-type checks. This test reproduces a possible cause. The runner's original registry values were not measured.
+
+**Verified outcome.** The [worker fix](https://github.com/Shreyash0712/Openai-GFG-project/commit/ac0613a4099e133b9458ae3b7a0c785a4b0de863) passed the [hosted Windows workflow](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48485129406), including the two-client PDF lesson. Locally, `npm.cmd run check` passed the build, 32 pytest cases, five Vitest cases and three Playwright scenarios. No checks were skipped. GitHub warned about older action runtimes. The run completed successfully.
 
 ## Original planning record
 

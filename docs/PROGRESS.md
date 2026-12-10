@@ -17,7 +17,7 @@
 | Review | Intermittent updates reported | Review tracking changes and reforecast |
 | Document | Startup, tests and trial recorded | Add measured device and support conditions |
 | Ship | Not started | Reproducible authorized release |
-| Automate | Workflow added | Verify a hosted run and record a caught regression |
+| Automate | [Hosted Windows checks passed](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48485129406) after a PDF import failure | Keep the regression in release checks |
 
 ## Delivery checkpoints
 
@@ -90,3 +90,7 @@ The physical result applies to the build tested by the entrant. Retest these lat
 The entrant requested completion through P3, a GitHub push and a record of Codex use. Built on Phase 2 commit `a1a70cb`. The laptop now owns notebook storage, multiple board pages, editing, history and PNG recovery. Capture waits for saved revisions and resends the latest mask on laptop reconnection. See the [editor record](evidence/notebooks.md) for FR-08 through FR-12 and FR-16 through FR-19 coverage and limitations. General PDF work remains in P4.
 
 The production build and all 38 local checks passed. Reviewed the staged editor screenshot and checked documentation links. The [evidence index](evidence/README.md) distinguishes entrant feedback from Codex work. P3 software is ready for review. A physical two-page lesson, release validation and hosted automation evidence remain open. No competition submission has been made.
+
+## Public attribution and hosted verification · 10 December 2026
+
+The repository is public. The [Codex evidence pack](evidence/README.md#public-repository-review--10-december-2026) links the failed Windows runs, the worksheet and module fixes, and the passing hosted run. All 40 local tests passed. Physical P3 review and competition submission remain open.
