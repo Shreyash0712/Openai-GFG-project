@@ -271,8 +271,14 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   await expect(laptop.getByText("Saved on this device")).toBeVisible();
   laptop.on("dialog", (dialog) => dialog.accept());
   traffic.length = 0;
-  await laptop.locator("input[type=file]").setInputFiles("assets/sample/decimals.pdf");
-  await expect(laptop.getByRole("heading", { name: "decimals.pdf" })).toBeVisible();
+  const chooser = laptop.waitForEvent("filechooser");
+  await laptop.getByRole("button", { name: "Open PDF" }).click();
+  await (await chooser).setFiles("assets/sample/decimals.pdf");
+  const title = laptop.getByRole("heading", { name: "decimals.pdf" });
+  const alert = laptop.getByRole("alert");
+  await expect(title.or(alert).first()).toBeVisible({ timeout: 15000 });
+  if (await alert.isVisible()) throw Error("Worksheet import failed. " + (await alert.innerText()));
+  await expect(title).toBeVisible();
   await laptop.getByText("Select area").click();
   const paper = laptop.locator(".page");
   await expect(laptop.locator(".page canvas")).toHaveCount(1);

@@ -25,5 +25,9 @@ jobs:
           python -m pip install uv
           uv sync --locked
           npm ci
-      - name: Build and run vision, room, editor and Chrome checks
-        run: npm run check
+      - name: Build the studio
+        run: npm run build
+      - name: Verify vision, room and editor behavior
+        run: npm test
+      - name: Run Chrome lessons
+        run: npm run smoke -- --reporter=github,list

@@ -35,6 +35,12 @@ The work used OpenAI Codex in the desktop project. The exact selected model and 
 
 For future sessions, capture a cropped view of the actual Codex model and effort selector, a short task excerpt and the resulting diff or test output. Record why that setting suited the task, any switch and what changed. Link the dated artifact to its commit. Redact account details, local paths, tokens, QR codes and unrelated conversations. Keep raw recordings private until reviewed.
 
+## Public repository review · 10 December 2026
+
+The entrant made the repository public and requested visible Codex attribution. Codex checked the signed-out GitHub API, preserved the entrant's Git identity and added [homepage credit and a co-author trailer](https://github.com/Shreyash0712/Openai-GFG-project/commit/4396998f934e93575455a5b567b2f97fe47148f4).
+
+The [first hosted run](https://github.com/Shreyash0712/Openai-GFG-project/actions/runs/48331846294) failed while waiting for the worksheet title. Codex compared the local fixture with a fresh Windows-style checkout. Line-ending conversion grew the PDF from 2,626 to 2,719 bytes and invalidated its cross-reference offset. Disabling conversion restored the original SHA-256. A [regression test](../../tests/integration/test_worksheet.py) checks that offset. Some readers can recover a damaged table, so this finding alone cannot explain the browser failure. The browser lesson now uses the visible file chooser and reports import errors directly. The workflow separates build, unit and Chrome results for review.
+
 ## Original planning record
 
 The entrant selected live paper capture and deferred InkLift. On 6 December the entrant replaced printed calibration sheets with four hand-drawn dots, confirmed a stable mount for normal use and added local PDF annotation. Codex revised the plan, checked OpenCV four-point mapping, PDF.js viewport documentation and pdf-lib page handling, and traced new editing and export requirements to tests. These are design decisions awaiting implementation. Codex consulted organizer material and primary browser and vision documentation, inspected the existing repository and drafted Markdown specifications. This record covers planning only. Exact model and effort settings for this work are unverified. No performance or user results are claimed.
