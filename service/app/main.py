@@ -97,6 +97,14 @@ async def protect(request, call_next):
         )
     else:
         response = await call_next(request)
+    # Chrome requires a JavaScript MIME type for the bundled PDF module worker.
+    # Windows registry mappings vary across laptops and hosted runners.
+    if (
+        response.status_code == 200
+        and request.url.path.startswith("/assets/")
+        and request.url.path.endswith(".mjs")
+    ):
+        response.headers["Content-Type"] = "text/javascript"
     response.headers.update(
         {
             "Cache-Control": "no-store",

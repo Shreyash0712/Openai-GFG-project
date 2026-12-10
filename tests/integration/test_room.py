@@ -25,6 +25,19 @@ def create(client):
     return result.json(), main.base + "/" + result.json()["room"]
 
 
+def test_worker_module_has_javascript_mime_even_with_wrong_os_mapping(client, monkeypatch, tmp_path):
+    # Exercise the real static mount without requiring a frontend build for pytest.
+    assets = next(route.app for route in main.app.routes if getattr(route, "path", "") == "/assets")
+    monkeypatch.setattr(assets, "all_directories", [str(tmp_path)])
+    monkeypatch.setattr("starlette.responses.guess_type", lambda path: ("application/octet-stream", None))
+    (tmp_path / "worker.mjs").write_text("export {};", encoding="utf-8")
+    result = client.get("/assets/worker.mjs")
+    assert result.status_code == 200
+    assert result.headers["content-type"].split(";")[0] == "text/javascript"
+    assert result.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/assets/missing.mjs").status_code == 404
+
+
 def connect(client, url, **kwargs):
     return client.websocket_connect(
         main.ORIGIN.replace("http", "ws", 1) + url + "/stream", **kwargs
