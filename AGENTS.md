@@ -23,4 +23,6 @@ There is no Git history to establish a commit convention. Once Git is initialize
 
 ## Codex competition evidence
 
+Credit substantive Codex assistance in the commit message. Keep the entrant's Git identity and use the trailer `Co-authored-by: Codex <noreply@openai.com>` for work co-authored with Codex. Preserve published history.
+
 For substantial changes, maintain the evidence index under `docs/evidence/`. Record the entrant's decision, a sanitized task summary, the Codex capability used and why, the observed failure or constraint, the change, and the checks actually run. Link the relevant commit or test and distinguish device reports from simulations. Record the displayed model and reasoning effort only when verified. Leave unknown settings explicit. Keep private chats, credentials, pairing codes and personal recordings out of Git.

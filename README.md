@@ -1,8 +1,10 @@
 # PaperPilot
 
+**Built by [Shreyash0712](https://github.com/Shreyash0712) with OpenAI Codex** for the GeeksforGeeks Build with Codex challenge.
+
 Write on ordinary paper and see your ink appear on a laptop whiteboard or directly over a local PDF. Draw four solid dots, mount the phone above the sheet, pair it once and confirm the writing area. No printer, special pen or tablet is required.
 
-**[Codex Evidence Pack](docs/evidence/README.md)** · [Android trial](docs/evidence/stable-ink.md) · [Editor and recovery](docs/evidence/notebooks.md) · [Automated checks](https://github.com/Shreyash0712/Openai-GFG-project/actions/workflows/check.yml)
+**[How I built PaperPilot with OpenAI Codex](docs/evidence/README.md)** · [Android trial](docs/evidence/stable-ink.md) · [Editor and recovery](docs/evidence/notebooks.md) · [Automated checks](https://github.com/Shreyash0712/Openai-GFG-project/actions/workflows/check.yml)
 
 The entrant confirmed Android capture through a covered corner. The Phase 3 studio adds editable answers, multiple whiteboard pages, local autosave, undo, redo and PNG downloads. Physical testing of the new editor and formal performance measurements remain open.
 
