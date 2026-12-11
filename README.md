@@ -6,7 +6,7 @@ Write on ordinary paper and see your ink appear on a laptop whiteboard or direct
 
 **[How I built PaperPilot with OpenAI Codex](docs/evidence/README.md)** · [Android trial](docs/evidence/stable-ink.md) · [Editor and recovery](docs/evidence/notebooks.md) · [Automated checks](https://github.com/Shreyash0712/Openai-GFG-project/actions/workflows/check.yml)
 
-The entrant confirmed Android capture through a covered corner. The Phase 3 studio adds editable answers, multiple whiteboard pages, local autosave, undo, redo and PNG downloads. Physical testing of the new editor and formal performance measurements remain open.
+The entrant confirmed Android capture through a covered corner. The studio supports editable answers, multiple whiteboard and PDF pages, local autosave, undo, redo, presentation mode and PDF and PNG downloads. Physical review of the editor and PDF export workflow remains open.
 
 ![PaperPilot editing a captured answer on a two-page whiteboard](docs/evidence/p3-editor.png)
 
@@ -47,16 +47,19 @@ The launcher serves HTTPS and secure WebSockets on that port, binding all interf
 7. If one dot disappears, three consistent dots can keep capture going for up to eight seconds. If placement becomes uncertain, show all four dots on the same sheet and hold still. Three good observations allow recovery. After prolonged loss or ambiguous movement, confirm the same sheet and orientation only if both still match. For a different sheet or orientation, finish and use **Retake**. To replace a bad reference, finish and start again with hands clear.
 8. **Pause ink** on either device suspends uploads. The local camera stays on. Resume with all dots visible. Writing still on the sheet may appear after resume. **Stop** releases the camera. **End room** revokes access. See the [Android trial guide](docs/android-trial.md).
 
-The detector keeps pixels seen twice. A stationary pen, hand edge or shadow can still leave a permanent mark. Check each answer before continuing. Use ordinary static PDFs up to 25 MiB and 100 pages. The preview renders the first page as a bitmap.
+The detector keeps pixels seen twice. A stationary pen, hand edge or shadow can still leave a permanent mark. Check each answer before continuing. Use static PDFs up to 25 MiB and 100 pages. Scans and pages with crop offsets or quarter-turn rotation are supported. Use an unsigned, unencrypted copy for worksheets with signatures, passwords or interactive forms.
 
 ## Edit, save and recover
 
 - Choose **Finish ink**, then click an answer or choose it under **Edit answers**. Drag the outline to move it and the corner to resize. **Position and size** accepts numbers. Change color or weight, delete the answer, or erase a rectangle by dragging or entering percentages. Edits leave the paper and underlying worksheet unchanged.
 - Use **Undo** and **Redo**, Ctrl+Z and Ctrl+Y, or Ctrl+Shift+Z. On macOS use Command. Each capture or completed drag is one action. Up to 40 actions per notebook survive reload. Editing after undo clears redo.
-- **Add page** creates a blank whiteboard page. Use thumbnails to return, zoom to inspect and scroll to pan. **New whiteboard** and **Open PDF** create separate notebooks. Reopen them under **Open on this device**. Rename or delete under **Manage notebook**.
-- Wait for **Saved on this device**. IndexedDB belongs to this browser profile and exact site address. Clearing site data, switching origins or using private browsing can make work unavailable. Use **Save PNG** to keep a copy of the current page. Multi-page PDF editing and PDF export remain P4 work.
+- **Add page** creates a blank whiteboard page. Use the thumbnails to return. PDFs use the page arrows or a page number. Confirm the finish prompt before leaving a PDF page with an active answer. Use **Fit**, zoom and scroll to inspect placement.
+- **New whiteboard** and **Open PDF** create separate notebooks. Reopen them under **Open on this device**. On small screens, **Show setup** opens these controls. A loaded studio can reopen previously imported PDFs from IndexedDB without the service. Rename or delete under **Manage notebook**.
+- Wait for **Saved on this device**. IndexedDB belongs to this browser profile and exact site address. Clearing site data, switching origins or using private browsing can make work unavailable.
+- **Present** fits the current page and hides setup, invitations and editing controls. Share the studio tab through your call app. Use **Escape** or **Exit presentation** to return.
+- **Export annotated PDF** downloads a separate copy with ink over the original pages and selectable source text. **Export board PDF** downloads the whiteboard pages in order. **Save PNG** composites the current page. Keep the notebook to edit its answers later.
 - Keep the laptop tab open while writing. A temporary laptop disconnect pauses uploads. Reconnect in the same tab, check the restored ink and resume on the same sheet. After phone loss, finish the interrupted answer and pair again. After service loss, retain the saved copy and start a fresh interval. Check interrupted answers for missing marks.
-- If a save fails, keep the tab open, download a PNG, free space and retry. A stale tab cannot overwrite a newer revision. Preserve anything you need before discarding unsaved changes and reopening. Only use one editing tab per notebook.
+- If a save fails, keep the tab open, download a PNG, free space and retry. **Save PNG** asks for confirmation when changes are pending or the page has an open or interrupted answer. A stale tab cannot overwrite a newer revision. Preserve anything you need before discarding unsaved changes and reopening. Only use one editing tab per notebook.
 
 ## Verify
 
@@ -68,17 +71,18 @@ npx.cmd vitest run web/src/notebook.test.ts
 npm.cmd run smoke -- tests/e2e/notebooks.spec.ts
 npx.cmd vitest run web/src/geometry.test.ts -t "center without stretching"
 npm.cmd run smoke -- tests/e2e/lesson.spec.ts
+npm.cmd run smoke -- tests/e2e/worksheet.spec.ts
 ```
 
-`check` builds and runs everything. `test` runs pytest and Vitest. Build before running the Playwright smoke alone. It starts an isolated loopback HTTPS service on port 18443 with a temporary test certificate and uses two Chrome contexts and synthetic camera frames. Screenshots appear in ignored `test-results/`. Use the default environment for tests in a fresh shell.
+`check` builds and runs everything. `test` runs pytest and Vitest. Build before running the Playwright smoke alone. It starts an isolated loopback HTTPS service on port 18443 with a temporary test certificate and uses two Chrome contexts and synthetic camera frames. Set `PAPERPILOT_TEST_PORT` to a free port such as `18444` if the default is occupied. Screenshots appear in ignored `test-results/`.
 
 ## Code map
 
 - `service/app/main.py` starts FastAPI, serves the built client and checks access. `rooms.py` coordinates capture. `vision.py` handles registration. `capture.py` checks reference stability, filters obstructions and accumulates ink.
 - `web/src/main.tsx` opens the studio or phone. `Studio.tsx`, `Camera.tsx`, `session.ts`, `geometry.ts`, `pdf.ts` and `style.css` implement the controls, transport, placement, local rendering and layout.
-- `web/src/notebook.ts` defines reversible edits and capture bindings. `storage.ts` writes versioned IndexedDB transactions. `ink.tsx` renders the same styled and erased masks for the editor and PNG output.
+- `web/src/notebook.ts` defines reversible edits and capture bindings. `storage.ts` writes versioned IndexedDB transactions. `ink.tsx` renders styled and erased masks for the editor and exports. `pdfExport.ts` embeds the masks in native PDF coordinates.
 - pytest discovers `test_*.py` in `tests/vision` and `tests/integration`. Vitest uses colocated `*.test.ts` files. Playwright uses `tests/e2e/*.spec.ts`.
-- `assets/sample/decimals.pdf` is an original two-page practice sheet. Keep private inputs in ignored `private/`. Build output goes to `web/dist/`.
+- `assets/sample/decimals.pdf` is an original two-page practice sheet. `tests/e2e/worksheet-fixture.ts` generates cropped, rotated and image-only test pages. Keep private inputs in ignored `private/`. Build output goes to `web/dist/`.
 
 ## Start here
 

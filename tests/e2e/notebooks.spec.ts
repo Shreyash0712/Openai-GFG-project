@@ -41,8 +41,13 @@ test("a failed transaction keeps the pending page, offers PNG and retries", asyn
   });
   await page.getByText("Add page").click();
   await expect(page.getByRole("alert")).toContainText("QuotaExceededError");
+  const warning = page.waitForEvent("dialog", { timeout: 5000 });
   const download = page.waitForEvent("download");
-  await page.getByText("Save PNG").click();
+  const savePng = page.getByRole("button", { name: "Save PNG" }).click();
+  const dialog = await warning;
+  expect(dialog.message()).toContain("unsaved changes");
+  await dialog.accept();
+  await savePng;
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
   await page.getByText("Retry save").click();
   await expect(page.getByText("Saved on this device")).toBeVisible();

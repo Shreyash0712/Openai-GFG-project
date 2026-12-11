@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
-const baseURL = "https://127.0.0.1:18443";
+const port = process.env.PAPERPILOT_TEST_PORT || "18443";
+const baseURL = `https://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,

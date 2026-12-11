@@ -59,7 +59,7 @@ Keep four spaces distinct. Phone pixels map through the homography into normaliz
 
 For source dimensions w,h and destination W,H, fit uniformly using min(W/w,H/h) and center the result. Display the actual footprint, including unused margins. Example: a 400 × 200 source in a 180 × 120 answer box occupies 180 × 90 with 15 units above and below. Store the full patch origin even if only a small part contains ink. Trimming to the nonempty bounding box without its offset would make handwriting jump as the writer adds marks.
 
-Use a fixed logical page for the whiteboard, initially 900 × 1200 units. For a PDF, keep the imported page identity and its visible crop, rotation and unit scale. Convert pointer selections to PDF user space through the inverse PDF.js viewport transform. Keep the full affine placement including orientation. Express all edit transforms in the same page space. Reproject from that authoritative matrix after every view change. Export with that matrix in PDF coordinates, honoring the lower-left origin, crop offset and existing rotation exactly once. Test all quarter turns. Avoid accumulating rounded display coordinates.
+Use a fixed logical page for the whiteboard, initially 900 × 1200 units. For a PDF, keep its source bytes and page identities fixed. Express capture and edits in the page's scale-1 PDF.js viewport coordinates, including the visible crop, orientation and user-unit scale. Zoom and pan leave those coordinates intact. During export, invert the scale-1 viewport at three corners of each overlay to recover its origin, dimensions and orientation in native PDF coordinates. Apply the crop offset and rotation exactly once. Test all quarter turns without accumulating rounded display coordinates.
 
 ## Local editor and exports
 

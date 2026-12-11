@@ -14,7 +14,7 @@ function png(c: HTMLCanvasElement) {
     c.toBlob((b) => (b ? resolve(b) : reject(Error("PNG unavailable.")))),
   );
 }
-async function render(layer: Layer) {
+export async function renderInk(layer: Layer) {
   const bitmap = await createImageBitmap(layer.mask);
   const c = canvas(bitmap.width, bitmap.height),
     ctx = c.getContext("2d")!;
@@ -61,11 +61,19 @@ export async function downloadPage(page: Box, layers: Layer[], background?: HTML
   if (background) ctx.drawImage(background, 0, 0, page.width, page.height);
   for (const layer of layers) {
     const { x, y, width, height } = layer.box;
-    ctx.drawImage(await render(layer), x, y, width, height);
+    ctx.drawImage(await renderInk(layer), x, y, width, height);
   }
+  download(await png(c), "PaperPilot-page.png");
+}
+
+export async function inkPng(layer: Layer) {
+  return png(await renderInk(layer));
+}
+
+export function download(blob: Blob, filename: string) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(await png(c));
-  a.download = "PaperPilot-page.png";
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
@@ -76,7 +84,7 @@ export function Ink({ layer, page, thumb = false }: { layer: Layer; page: Box; t
   useEffect(() => {
     let active = true;
     if (!plain)
-      void render(layer)
+      void renderInk(layer)
         .then(png)
         .then((blob) => {
           if (active) setStyled(blob);

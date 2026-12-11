@@ -37,8 +37,8 @@ export type Book = {
   scroll: [number, number];
 };
 export const emptyPage = (): Sheet => ({ id: crypto.randomUUID(), layers: [] });
-export function newBook(pdf: File | null = null): Book {
-  return {
+export function newBook(pdf: File | null = null, pageCount = 1): Book {
+  const book: Book = {
     id: crypto.randomUUID(),
     title: pdf?.name || "Whiteboard",
     pdf,
@@ -51,6 +51,21 @@ export function newBook(pdf: File | null = null): Book {
     zoom: null,
     scroll: [0, 0],
   };
+  return withWorksheetPages(book, pageCount);
+}
+
+// Legacy notebooks have just the first PDF page. Preserve its ID and expand
+// every history snapshot so undo cannot remove or reassign fixed PDF pages.
+export function withWorksheetPages(book: Book, count: number): Book {
+  if (!book.pdf || book.pages.length === count) return book;
+  const pages = Array.from({ length: count }, (_, index) =>
+    book.pages[index] ?? { id: `${book.id}:pdf:${index + 1}`, layers: [] },
+  );
+  const expand = (snapshot: Snapshot) => ({
+    ...snapshot,
+    pages: pages.map((page, index) => snapshot.pages[index] ?? { id: page.id, layers: [] }),
+  });
+  return { ...book, pages, past: book.past.map(expand), future: book.future.map(expand) };
 }
 const snapshot = (b: Book, label: string): Snapshot => ({ pages: b.pages, page: b.page, label });
 export function commit(b: Book, label: string, pages: Sheet[], page = b.page): Book {

@@ -274,6 +274,50 @@ footer {
   height: 100%;
   inset: 0;
 }
+.pdfText {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: top left;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: top left;
+  pointer-events: auto;
+  user-select: text;
+}
+.textLayer > :not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(var(--min-font-size-inv));
+}
+.selecting .textLayer :is(span, br) {
+  user-select: none;
+  pointer-events: none;
+}
 .selecting {
   cursor: crosshair;
   touch-action: none;
@@ -506,6 +550,26 @@ footer {
   background: #eaf1ff;
   opacity: 1;
 }
+.pdfPages {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.pdfPages form,
+.pdfPages label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pdfPages input {
+  width: 66px;
+}
+.pdfPages span {
+  font-size: 14px;
+  color: #42546a;
+}
+.mobileSetupToggle {
+  display: none;
+}
 .mini {
   width: 22px;
   height: 30px;
@@ -599,4 +663,58 @@ select {
   .studio header .row {
     gap: 6px;
   }
+  .studio > aside:not(.setupOpen) {
+    display: none;
+  }
+  .mobileSetupToggle {
+    display: inline-flex;
+  }
+  .pdfPages {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pdfPages form,
+  .pdfPages label {
+    justify-content: center;
+    gap: 6px;
+  }
+  .pdfPages input {
+    width: 56px;
+  }
+  .pdfPages span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    text-align: center;
+  }
+}
+
+.studio.presenting {
+  display: flex;
+  height: 100dvh;
+}
+.presenting > header,
+.presenting > aside,
+.presenting .toolbar,
+.presenting .pages,
+.presenting footer {
+  display: none;
+}
+.presenting .work {
+  flex: 1;
+  height: 100%;
+}
+.presentationBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: white;
+  color: #42546a;
+}
+.presenting .viewport {
+  padding: 8px;
+  background: #fff;
+}
+.presenting .page {
+  box-shadow: none;
 }

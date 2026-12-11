@@ -9,6 +9,7 @@ The entrant chose the problem, changed the design to ordinary paper, tested Andr
 1. Read the [original phone report](first-ink.md#physical-retest) and inspect [Phase 1](https://github.com/Shreyash0712/Openai-GFG-project/commit/698b8d34b016f0e670dedb6315e83af5b91c8c39).
 2. Compare the [Phase 2 changes](https://github.com/Shreyash0712/Openai-GFG-project/commit/a1a70cb20e9a6aff79f7f62b4a9349386ec9ce90) with the [before-and-after observations](stable-ink.md). The original browser assertion waited until the corner returned. Codex moved the check earlier, reproduced a five-second timeout, then verified the actual decimal pixel while the corner stayed covered. The entrant later confirmed the improvement on Android.
 3. Inspect the [Phase 3 commit](https://github.com/Shreyash0712/Openai-GFG-project/commit/0dcda2ef2fa45f48723d312f393b7382653f1b65) and the [editor and recovery record](notebooks.md). Run `npm.cmd run check` from the repository root after setup. The two-client lesson includes connection loss, real IndexedDB writes, a simulated quota error and an interrupted answer.
+4. Follow the [Phase 4 PDF workflow and evidence](teaching.md). Its generated worksheets and two-client lesson cover cropped and rotated pages, local recovery, exports and presentation.
 
 ## Where Codex contributed
 
@@ -32,6 +33,8 @@ The work used OpenAI Codex in the desktop project. The exact selected model and 
 | Dec 6–7 · Turn the teaching idea into a plan and prove first ink | Repository instructions, linked requirements and a small end-to-end implementation made phone feasibility testable early | Entrant tested board and PDF and reported ring detection and coverage issues |
 | Dec 8 · Improve continuous writing and audit the result | Deterministic OpenCV scenes isolate drift. Playwright checks the laptop pixels. A separate requirements review exposed the lock-count mismatch and ambiguous sheet identity. | Entrant confirmed covered-corner operation on Android. Later safeguards still need a retest |
 | Dec 8–9 · Keep controls on the website, implement recovery and record the work | Code edits, failure injection, browser reloads and screenshot inspection test storage and user-visible behavior together | Physical two-page review pending |
+| Dec 10 · Continue after Phase 2 | Repository and browser review exposed a missing PNG warning. Codex added it and ran the [recovery regression and full suite](notebooks.md#png-recovery-review--10-december-2026). | Entrant confirmed Phase 2 completion. The two-page Android lesson remains pending. |
+| Dec 11 · Start Phase 4 and defer physical verification | Codex added local PDF paging, presentation and export. Generated fixtures let the browser and an independent PDF reader check placement, preserved text and untouched pages. [Phase 4 evidence](teaching.md) | Physical teaching, assistive technology and screen-sharing checks pending |
 
 For future sessions, capture a cropped view of the actual Codex model and effort selector, a short task excerpt and the resulting diff or test output. Record why that setting suited the task, any switch and what changed. Link the dated artifact to its commit. Redact account details, local paths, tokens, QR codes and unrelated conversations. Keep raw recordings private until reviewed.
 

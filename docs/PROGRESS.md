@@ -1,8 +1,8 @@
 # PaperPilot progress
 
-**9 December 2026 · P3 editor implemented, physical review pending.** The covered-corner regression now passes on synthetic board and PDF scenes. See the [P2 evidence](evidence/stable-ink.md), [phase plan](phases/02-stable-ink.md) and [local setup](../README.md).
+**11 December 2026 · Phase 4 software implemented and ready for review.** The entrant deferred the physical editor review. See the [P3 record](evidence/notebooks.md), [P4 record](evidence/teaching.md) and [local setup](../README.md).
 
-**Next checkpoint.** Run the [two-page physical recovery demo](evidence/notebooks.md) and review the editor. The [pen hover preview](phases/pen-hover.md) is planned alongside P4 placement work.
+**Next checkpoint.** Review the Phase 4 software and run the deferred [physical PDF teaching workflow](evidence/teaching.md#physical-review) when hardware is available.
 
 [Roadmap and dates](09-roadmap.md) · [Requirements](01-requirements.md) · [Tests](06-testing.md) · [Evidence](evidence/README.md) · [Submission](submission.md)
 
@@ -11,8 +11,8 @@
 | Stage | Current state | Next observable result |
 |---|---|---|
 | Understand | In progress | Observe teaching, confirm Android conditions and arrange fixed support |
-| Plan | P3 implemented after the Android comparison | Review P3 and scope the P4 hover experiment |
-| Build | Browser notebooks and editing implemented | Verify a two-page physical lesson |
+| Plan | Entrant authorized P4 and deferred the physical review | Prepare mounted verification and confirm the study conditions for P5 |
+| Build | Browser notebooks, PDF editing, presentation and exports implemented | Verify a two-page physical lesson |
 | Test | Automated checks and first physical report | Measure interruptions and placement drift |
 | Review | Intermittent updates reported | Review tracking changes and reforecast |
 | Document | Startup, tests and trial recorded | Add measured device and support conditions |
@@ -24,9 +24,9 @@
 | Increment | Target finish | Status |
 |---|---|---|
 | [P1 First ink](phases/01-first-ink.md) | Dec 10 | Ready for review, real board and PDF ink confirmed |
-| [P2 Continuous handwriting](phases/02-stable-ink.md) | Dec 15 | Covered-corner trial confirmed by entrant. Follow-up measurements remain open. |
+| [P2 Continuous handwriting](phases/02-stable-ink.md) | Dec 15 | Complete by entrant decision. Formal measurements remain open for P5. |
 | [P3 Editor and recovery](phases/03-page-recovery.md) | Dec 19 | Implemented, pending physical lesson and review |
-| [P4 PDF and export](phases/04-teaching.md) | Dec 23 | Pending P3 review |
+| [P4 PDF and export](phases/04-teaching.md) | Dec 23 | Software ready for review, physical verification deferred |
 | [P5 Validation](phases/05-validation.md) | Dec 27 | Pending P4 review |
 | [P6 Release](phases/06-release.md) | Dec 31 | Pending P5 review |
 | Submission | Aim Jan 2, reported deadline Jan 3, 2027 | Not authorized or submitted |
@@ -94,3 +94,11 @@ The production build and all 38 local checks passed. Reviewed the staged editor 
 ## Public attribution and hosted verification · 10 December 2026
 
 The repository is public. The [Codex evidence pack](evidence/README.md#public-repository-review--10-december-2026) links the failed Windows runs, the worksheet and module fixes, and the passing hosted run. All 40 local tests passed. Physical P3 review and competition submission remain open.
+
+## Phase 3 recovery review · 10 December 2026
+
+The entrant confirmed Phase 2 was complete and asked to continue. On `c21fbc1`, Codex reviewed the existing Phase 3 editor and added the FR-11 warning for PNGs made from pending or incomplete work. The production build and all 40 automated checks passed. See the [PNG recovery change and regression](evidence/notebooks.md#png-recovery-review--10-december-2026). Phase 3 is ready for the two-page Android lesson and entrant review.
+
+## Phase 4 implementation · 11 December 2026
+
+The entrant deferred physical verification and asked to start Phase 4. Codex extended the editor to multiple PDF pages and added local PDF exports and presentation for FR-07, FR-09 through FR-11 and FR-15 through FR-19. The production build and 42 automated cases passed. Poppler reopened the exported worksheet within one point of the expected ink landmarks for all four fixture rotations. The [Phase 4 evidence](evidence/teaching.md) records browser results, how the smoke run was verified after the sandbox's subprocess shutdown stalled, and the pending physical review. P5 still awaits approval.

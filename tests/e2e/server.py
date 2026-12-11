@@ -34,7 +34,8 @@ with tempfile.TemporaryDirectory() as directory:
     key_path.write_bytes(
         key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     )
+    port = int(os.environ.get("PAPERPILOT_TEST_PORT", "18443"))
     os.environ.update(
-        PUBLIC_ORIGIN="https://127.0.0.1:18443", TLS_CERT=str(cert_path), TLS_KEY=str(key_path)
+        PUBLIC_ORIGIN=f"https://127.0.0.1:{port}", TLS_CERT=str(cert_path), TLS_KEY=str(key_path)
     )
     runpy.run_module("service.app.main", run_name="__main__")

@@ -33,6 +33,12 @@ The production build and all 38 checks passed with no skips on Windows, Python 3
 
 The run emitted a Starlette test-client deprecation warning, build warnings and Windows socket reset messages during browser connection cleanup. The lesson reported no browser page errors. The mock quota exception exercises the failed-write path. Real disk exhaustion, long sessions, service restart on physical hardware and assistive technology still need independent checks.
 
+## PNG recovery review · 10 December 2026
+
+The entrant confirmed Phase 2 was complete and asked to continue. Codex reviewed the Phase 3 checkpoint at `c21fbc1` and found that **Save PNG** could silently export pending or interrupted ink. The studio now asks for confirmation when edits are pending, an answer is open or this page contains an interrupted answer. The [browser recovery test](../../tests/e2e/notebooks.spec.ts) injects a quota error, verifies the warning, accepts the download and retries the notebook save. This covers the Phase 3 portion of FR-11 and T07.
+
+The normal workspace sandbox stalled on Windows loopback socket creation. With local loopback access, `npm.cmd run check` completed the production build, 32 pytest cases, five Vitest cases and three Playwright scenarios. No checks were skipped. The two-client lesson used generated camera frames and a simulated connection loss. Exact Codex model and effort settings were unverified.
+
 ## Physical review still needed
 
 Use the same USB setup. Write an answer on page one, finish, move it and change its color. Add a second page, write again and briefly interrupt the laptop connection. Check the last visible mark, resume and finish. Refresh, revisit page one, erase part of the answer, undo, redo and download the page. Compare the PNG with the editor. Record missing marks, recovery time, confusing controls and the browser and support used. Keep real invitations and private handwriting out of public evidence.

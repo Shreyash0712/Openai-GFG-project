@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Check,
   Undo2,
   Redo2,
@@ -22,7 +24,7 @@ import {
 import { Brand } from "./main";
 import { fit, percent, relative, type Box, type Point } from "./geometry";
 import { request, useRoom, type Grant } from "./session";
-import type { openWorksheet } from "./pdf";
+import type { Worksheet, WorksheetView } from "./pdf";
 
 import {
   board,
@@ -34,13 +36,13 @@ import {
   newBook,
   receive,
   travel,
+  withWorksheetPages,
   type Book,
   type Layer,
 } from "./notebook";
 import { loadBook, useNotebook } from "./storage";
 import { downloadPage, Handles, Ink, Inspector } from "./ink";
 
-type Worksheet = Awaited<ReturnType<typeof openWorksheet>>;
 const patches = {
   "Full writing area": [0, 0, 1, 1],
   "Left half": [0, 0, 0.5, 1],
@@ -55,7 +57,6 @@ export function Studio() {
   const [selected, selectLayer] = useState("");
   const [erase, setErase] = useState(false);
   const [preview, setPreview] = useState<Box | null>(null);
-  const [loaded, setLoaded] = useState(false);
   const [interrupted, setInterrupted] = useState("");
   const [source, setSource] = useState<keyof typeof patches>("Full writing area");
   const [grant, setGrant] = useState<Grant | null>(null);
@@ -63,9 +64,22 @@ export function Studio() {
   const [ttl, setTtl] = useState(0);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pdf, setPdf] = useState<Worksheet | null>(null);
-  const page = pdf?.bounds || board;
-  const [box, setBox] = useState<Box>(board);
+  const [worksheet, setWorksheet] = useState<{ id: string; pdf: Worksheet } | null>(null);
+  const pdf = worksheet?.id === book.id ? worksheet.pdf : null;
+  const [rendered, setRendered] = useState<{ pdf: Worksheet; page: number; view: WorksheetView } | null>(null);
+  const worksheetView = rendered?.pdf === pdf && rendered.page === book.page ? rendered.view : null;
+  const page = pdf?.pages[book.page].bounds ?? board;
+  const loaded = ready && (!book.pdf || !!worksheetView);
+  const [pdfError, setPdfError] = useState("");
+  const [loadAttempt, retryPdf] = useState(0);
+  const [target, setTarget] = useState<{ pageId: string; box: Box } | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const presentButton = useRef<HTMLButtonElement>(null);
+  const exitButton = useRef<HTMLButtonElement>(null);
+  const pageInput = useRef<HTMLInputElement>(null);
+  const presentationFocus = useRef(false);
+  const pendingPage = useRef<number | null>(null);
   const [selecting, setSelecting] = useState(false);
   const zoom = book.zoom;
   const setZoom = (value: number | null) => update((b) => ({ ...b, zoom: value, scroll: [0, 0] }));
@@ -75,11 +89,16 @@ export function Studio() {
   const pendingArm = useRef(false);
   const awaitingArm = useRef(false);
   const sheet = book.pages[book.page];
+  const box = target?.pageId === sheet.id ? target.box : page;
+  const setBox = (box: Box) => setTarget({ pageId: sheet.id, box });
   const live = book.active && liveLayer(book.active);
   const layers = live ? [...sheet.layers, live] : sheet.layers;
+  const hasInterruptedInk = sheet.layers.some((layer) => layer.incomplete);
   const chosen = sheet.layers.find((l) => l.id === selected);
   const viewport = useRef<HTMLDivElement>(null),
+    setup = useRef<HTMLElement>(null),
     background = useRef<HTMLDivElement>(null),
+    textLayer = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null);
   const start = useRef<Point | null>(null);
   function clearSelection() {
@@ -99,16 +118,20 @@ export function Studio() {
     setArming(false);
     pendingArm.current = false;
     awaitingArm.current = false;
+    pendingPage.current = null;
   }
   const { state, send, error, setError } = useRoom(
     grant,
     (msg, blob) => {
       if (msg.type === "mask" && blob) update((b) => receive(b, msg, blob));
-      if (msg.type === "error" && awaitingArm.current) {
-        awaitingArm.current = false;
-        pendingArm.current = false;
-        setArming(false);
-        update((b) => finish(b, true));
+      if (msg.type === "error") {
+        pendingPage.current = null;
+        if (awaitingArm.current) {
+          awaitingArm.current = false;
+          pendingArm.current = false;
+          setArming(false);
+          update((b) => finish(b, true));
+        }
       }
       if (msg.type !== "state") return;
       const active = current.current.active;
@@ -132,7 +155,8 @@ export function Studio() {
     disconnected,
     true,
   );
-  const locked = !!book.active || !!state?.group || arming || busy || !loaded || !!failure;
+  const libraryLocked = !!book.active || !!state?.group || arming || busy || !ready || !!failure;
+  const locked = libraryLocked || !loaded;
   const mismatched =
     !!state?.group &&
     (state.group !== book.active?.group ||
@@ -146,25 +170,48 @@ export function Studio() {
   }, [ready]);
   useEffect(() => {
     if (!ready) return;
-    let cancelled = false;
-    setLoaded(false);
+    const controller = new AbortController();
+    setWorksheet(null);
+    setRendered(null);
+    setPdfError("");
     clearSelection();
     setSelecting(false);
+    pendingPage.current = null;
+    if (!book.pdf) return;
+    const input = book.pdf;
     void (async () => {
       try {
-        const next = book.pdf ? await (await import("./pdf")).openWorksheet(book.pdf) : null;
-        if (cancelled) return;
-        setPdf(next);
-        setBox(next?.bounds || board);
-        setLoaded(true);
+        const next = await (await import("./pdf")).openWorksheet(input, controller.signal);
+        if (controller.signal.aborted) return;
+        update((b) => withWorksheetPages(b, next.pages.length));
+        setWorksheet({ id: book.id, pdf: next });
       } catch (e) {
-        if (!cancelled) setError(String(e));
+        if (!controller.signal.aborted) setPdfError(e instanceof Error ? e.message : String(e));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, book.id]);
+    return () => controller.abort();
+  }, [ready, book.id, book.pdf, loadAttempt]);
+  useEffect(() => {
+    if (!pdf) return;
+    const controller = new AbortController();
+    setPdfError("");
+    setRendered(null);
+    clearSelection();
+    setSelecting(false);
+    const index = book.page;
+    void import("./pdf").then(({ renderWorksheetPage }) =>
+      renderWorksheetPage(pdf, index, controller.signal),
+    ).then((view) => {
+      if (!controller.signal.aborted) setRendered({ pdf, page: index, view });
+    }).catch((e) => {
+      if (!controller.signal.aborted)
+        setPdfError("Could not render this page. " + (e instanceof Error ? e.message : String(e)));
+    });
+    return () => controller.abort();
+  }, [pdf, book.page]);
+  useEffect(() => {
+    if (pageInput.current) pageInput.current.value = String(book.page + 1);
+  }, [pdf, book.page]);
   useEffect(() => {
     const a = saved?.active;
     if (
@@ -187,9 +234,22 @@ export function Studio() {
   }, [failure, mismatched, state]);
   useEffect(() => {
     if (!loaded || !viewport.current) return;
-    const [left, top] = current.current.scroll;
+    const [left, top] = presenting ? [0, 0] : current.current.scroll;
     viewport.current.scrollTo(left, top);
-  }, [loaded, book.id, book.page, zoom]);
+  }, [loaded, book.id, book.page, zoom, presenting]);
+  useEffect(() => {
+    if (presenting) exitButton.current?.focus();
+    else if (presentationFocus.current) {
+      presentationFocus.current = false;
+      presentButton.current?.focus();
+    }
+  }, [presenting]);
+  useEffect(() => {
+    const next = pendingPage.current;
+    if (next === null || book.active || state?.group || dirty || failure) return;
+    pendingPage.current = null;
+    goToPage(next);
+  }, [book.active, state?.group, dirty, failure]);
   useEffect(() => {
     if (
       !pendingArm.current ||
@@ -225,6 +285,10 @@ export function Studio() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (presenting) {
+        if (e.key === "Escape") setPresenting(false);
+        return;
+      }
       if (
         locked ||
         !(e.ctrlKey || e.metaKey) ||
@@ -249,18 +313,19 @@ export function Studio() {
         Math.max(
           0.1,
           Math.min(
-            (element.clientWidth - 64) / page.width,
-            (element.clientHeight - 64) / page.height,
+            (element.clientWidth - (presenting ? 16 : 64)) / page.width,
+            (element.clientHeight - (presenting ? 16 : 64)) / page.height,
           ),
         ),
       );
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [page]);
+  }, [page, presenting]);
   useEffect(() => {
-    background.current?.replaceChildren(...(pdf ? [pdf.canvas] : []));
-  }, [pdf]);
+    background.current?.replaceChildren(...(worksheetView ? [worksheetView.canvas] : []));
+    textLayer.current?.replaceChildren(...(worksheetView ? [worksheetView.text] : []));
+  }, [worksheetView]);
   useEffect(() => {
     if (!invite) return;
     const end = Date.now() + 120000;
@@ -300,10 +365,29 @@ export function Studio() {
     });
   }
   function switchBook(next: Book) {
-    if (locked || dirty) return;
+    if (libraryLocked || dirty) return;
     store.select(next);
     if (grant) sessionStorage.setItem("paperpilot.boundBook", next.id);
     setInterrupted("");
+  }
+  function goToPage(next: number) {
+    if (next < 0 || next >= book.pages.length || next === book.page) return;
+    clearSelection();
+    setSelecting(false);
+    setTarget(null);
+    setInterrupted("");
+    update((b) => ({ ...b, page: next, scroll: [0, 0] }));
+  }
+  function navigatePdf(next: number) {
+    if (!pdf || next === book.page || next < 0 || next >= pdf.pages.length) return;
+    if (!book.active && !state?.group) {
+      goToPage(next);
+      return;
+    }
+    if (!state?.group || mismatched || pendingPage.current !== null) return;
+    if (confirm("Finish and save this answer before changing pages?")) {
+      if (send({ type: "finish", group: state.group })) pendingPage.current = next;
+    }
   }
   function arm() {
     if (locked || !state?.calibration || !footprint || !patch) return;
@@ -335,7 +419,12 @@ export function Studio() {
     if (Math.min(width, height) >= 4)
       setBox({ x: Math.min(x, a) * page.width, y: Math.min(y, b) * page.height, width, height });
   }
-  const factor = zoom ?? scale;
+  const factor = presenting ? scale : (zoom ?? scale);
+  const pdfNavigationLocked = busy || arming || !!failure || mismatched ||
+    (!!book.active && !state?.group) || state?.state === "finishing";
+  const exportWarning = dirty || book.active || book.pages.some((p) =>
+    p.layers.some((layer) => layer.incomplete),
+  );
   const status =
     state?.state === "finishing"
       ? "Finishing · Saving ink"
@@ -361,19 +450,58 @@ export function Studio() {
                         ? "Connecting phone…"
                         : "Phone disconnected";
   return (
-    <div className="studio">
+    <div className={presenting ? "studio presenting" : "studio"}>
       <header>
         <Brand />
+        <button
+          className="mobileSetupToggle"
+          aria-expanded={setupOpen}
+          aria-controls="studio-setup"
+          onClick={() => setSetupOpen(!setupOpen)}
+        >
+          {setupOpen ? "Hide setup" : "Show setup"}
+        </button>
         <div className="row">
           <span className="saveState" aria-live="polite">
             {failure ? "Unsaved" : !ready ? "Opening…" : dirty ? "Saving…" : "Saved on this device"}
           </span>
           <button
             disabled={!loaded || busy}
-            onClick={() => action(() => downloadPage(page, layers, pdf?.canvas))}
+            onClick={() => {
+              if (
+                (dirty || book.active || hasInterruptedInk) &&
+                !confirm(
+                  "This page may contain unsaved changes or incomplete ink. Save its current contents as a PNG?",
+                )
+              )
+                return;
+              void action(() => downloadPage(page, layers, worksheetView?.canvas));
+            }}
           >
             <Download />
             Save PNG
+          </button>
+          <button
+            disabled={!loaded || busy}
+            onClick={() => {
+              if (
+                exportWarning &&
+                !confirm("This notebook may contain unsaved changes or incomplete ink. Export its current pages?")
+              ) return;
+              const snapshot = current.current;
+              void action(async () => {
+                try {
+                  if (pdf) await (await import("./pdf")).worksheetCopy(snapshot, pdf);
+                  else await (await import("./pdfExport")).boardCopy(snapshot);
+                } catch (e) {
+                  throw Error("PDF export failed. Try again or use Save PNG. " +
+                    (e instanceof Error ? e.message : String(e)));
+                }
+              });
+            }}
+          >
+            <Download />
+            {book.pdf ? "Export annotated PDF" : "Export board PDF"}
           </button>
           {grant && (
             <button
@@ -396,7 +524,7 @@ export function Studio() {
           )}
         </div>
       </header>
-      <aside aria-label="Setup">
+      <aside id="studio-setup" ref={setup} aria-label="Setup" className={setupOpen ? "setupOpen" : ""}>
         {!locked && sheet.layers.length > 0 && (
           <section className="editor">
             <h2>
@@ -439,7 +567,7 @@ export function Studio() {
             Open on this device
             <select
               value={book.id}
-              disabled={locked || dirty}
+              disabled={libraryLocked || dirty}
               onChange={(e) => {
                 const id = e.target.value;
                 void action(async () => {
@@ -457,20 +585,20 @@ export function Studio() {
             </select>
           </label>
           <button
-            className={!pdf ? "choice selected" : "choice"}
-            disabled={locked || dirty}
+            className={!book.pdf ? "choice selected" : "choice"}
+            disabled={libraryLocked || dirty}
             onClick={() => switchBook(newBook())}
           >
             <Presentation />
-            New whiteboard{!pdf && <Check />}
+            New whiteboard{!book.pdf && <Check />}
           </button>
           <button
-            className={pdf ? "choice selected" : "choice"}
-            disabled={locked || dirty}
+            className={book.pdf ? "choice selected" : "choice"}
+            disabled={libraryLocked || dirty}
             onClick={() => file.current?.click()}
           >
             <FileText />
-            Open PDF{pdf && <Check />}
+            Open PDF{book.pdf && <Check />}
           </button>
           <input
             ref={file}
@@ -481,11 +609,17 @@ export function Studio() {
             onChange={(e) => {
               const chosen = e.target.files?.[0];
               e.target.value = "";
-              if (chosen && !locked)
+              if (chosen && !libraryLocked && !dirty)
                 void action(async () => {
-                  const { openWorksheet } = await import("./pdf");
-                  await openWorksheet(chosen);
-                  switchBook(newBook(chosen));
+                  const controller = new AbortController();
+                  try {
+                    const { openWorksheet, renderWorksheetPage } = await import("./pdf");
+                    const opened = await openWorksheet(chosen, controller.signal);
+                    await renderWorksheetPage(opened, 0, controller.signal);
+                    switchBook(newBook(chosen, opened.pages.length));
+                  } finally {
+                    controller.abort();
+                  }
                 });
             }}
           />
@@ -506,13 +640,13 @@ export function Studio() {
             </label>
             <p>
               <small>
-                Stored in this browser. Clearing site data removes notebooks. PDFs stay local and
-                open on the first upright page.
+                Stored in this browser. Clearing site data removes notebooks. PDF exports include
+                the visible ink. Open the notebook to edit answers again.
               </small>
             </p>
             <button
               className="danger"
-              disabled={locked || dirty}
+              disabled={libraryLocked || dirty}
               onClick={() => {
                 if (
                   confirm(
@@ -662,6 +796,7 @@ export function Studio() {
         </section>
         <section>
           <h2>Ink placement</h2>
+          {book.active && <small>Finish the current answer before choosing another area.</small>}
           <button
             className="choice"
             disabled={locked}
@@ -758,9 +893,59 @@ export function Studio() {
               <Plus />
             </button>
             <button onClick={() => setZoom(null)}>Fit</button>
+            <button
+              ref={presentButton}
+              disabled={!loaded || busy}
+              onClick={() => {
+                presentationFocus.current = true;
+                setSelecting(false);
+                setPresenting(true);
+              }}
+            >
+              <Presentation />
+              Present
+            </button>
           </div>
         </div>
-        {!pdf && (
+        {presenting && (
+          <div className="presentationBar">
+            <button ref={exitButton} onClick={() => setPresenting(false)}>Exit presentation</button>
+            {state?.group && <span role="status">{status}</span>}
+          </div>
+        )}
+        {pdf && (
+          <nav className="pages pdfPages" aria-label="PDF pages">
+            <button
+              aria-label="Previous PDF page"
+              disabled={pdfNavigationLocked || book.page === 0}
+              onClick={() => navigatePdf(book.page - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                navigatePdf(Number(new FormData(e.currentTarget).get("page")) - 1);
+              }}
+            >
+              <label>
+                PDF page
+                <input ref={pageInput} name="page" type="number" min={1} max={pdf.pages.length} step={1}
+                  required defaultValue={book.page + 1} disabled={pdfNavigationLocked} />
+              </label>
+              <button disabled={pdfNavigationLocked}>Go</button>
+            </form>
+            <span aria-live="polite">Page {book.page + 1} of {pdf.pages.length}</span>
+            <button
+              aria-label="Next PDF page"
+              disabled={pdfNavigationLocked || book.page + 1 === pdf.pages.length}
+              onClick={() => navigatePdf(book.page + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </nav>
+        )}
+        {!book.pdf && (
           <nav className="pages" aria-label="Whiteboard pages">
             <Files aria-hidden="true" />
             {book.pages.map((p, i) => (
@@ -769,12 +954,7 @@ export function Studio() {
                 aria-label={"Page " + (i + 1)}
                 aria-current={i === book.page ? "page" : undefined}
                 disabled={locked}
-                onClick={() => {
-                  clearSelection();
-                  setSelecting(false);
-                  setBox(page);
-                  update((b) => ({ ...b, page: i, scroll: [0, 0] }));
-                }}
+                onClick={() => goToPage(i)}
               >
                 <span className="mini">
                   {p.layers.map((l) => (
@@ -789,7 +969,7 @@ export function Studio() {
               onClick={() => {
                 clearSelection();
                 setSelecting(false);
-                setBox(board);
+                  setTarget(null);
                 update((b) => ({
                   ...commit(b, "add page", [...b.pages, emptyPage()], b.pages.length),
                   scroll: [0, 0],
@@ -802,7 +982,14 @@ export function Studio() {
           </nav>
         )}
         {error && <p role="alert">{error}</p>}
-        {layers.some((l) => l.incomplete) && !interrupted && (
+        {book.pdf && !loaded && !pdfError && <p className="notice" aria-live="polite">Opening PDF page…</p>}
+        {pdfError && (
+          <div role="alert" className="notice">
+            {pdfError}
+            <button disabled={busy} onClick={() => retryPdf((n) => n + 1)}>Retry PDF</button>
+          </div>
+        )}
+        {hasInterruptedInk && !interrupted && (
           <p className="notice">This page contains interrupted ink. Check for missing marks.</p>
         )}
         {interrupted && <p className="notice">{interrupted}</p>}
@@ -844,15 +1031,15 @@ export function Studio() {
           aria-label="Page view"
           onScroll={(e) => {
             const { scrollLeft, scrollTop } = e.currentTarget;
-            if (loaded && (scrollLeft !== book.scroll[0] || scrollTop !== book.scroll[1]))
+            if (loaded && !presenting && (scrollLeft !== book.scroll[0] || scrollTop !== book.scroll[1]))
               update((b) => ({ ...b, scroll: [scrollLeft, scrollTop] }));
           }}
         >
-          <div
+          {loaded && <div
             className={"page " + (selecting ? "selecting" : "")}
             style={{ width: page.width * factor, height: page.height * factor }}
             role="group"
-            aria-label={pdf ? "Worksheet page with ink" : "Whiteboard with ink"}
+            aria-label={book.pdf ? "Worksheet page with ink" : "Whiteboard with ink"}
             onPointerDown={(e) => {
               if (selecting && !locked) {
                 start.current = pointer(e);
@@ -868,7 +1055,8 @@ export function Studio() {
             onPointerCancel={() => (start.current = null)}
           >
             <div ref={background} />
-            {!pdf && !grant && !layers.length && !selecting && box === page && (
+            <div className="pdfText" ref={textLayer} style={{ transform: `scale(${factor})` }} />
+            {!book.pdf && !presenting && !grant && !layers.length && !selecting && box === page && (
               <div className="guide">
                 <div className="diagram" aria-hidden="true">
                   <i />
@@ -885,8 +1073,8 @@ export function Studio() {
                 </p>
               </div>
             )}
-            {(selecting || box !== page) && <div className="target" style={percent(box, page)} />}
-            {footprint && !chosen && <div className="footprint" style={percent(footprint, page)} />}
+            {!presenting && (selecting || box !== page) && <div className="target" style={percent(box, page)} />}
+            {!presenting && footprint && !chosen && <div className="footprint" style={percent(footprint, page)} />}
             {layers.map((layer) => (
               <Ink
                 key={layer.id}
@@ -894,7 +1082,7 @@ export function Studio() {
                 page={page}
               />
             ))}
-            {!locked &&
+            {!presenting && !locked &&
               !selecting &&
               sheet.layers.map((l, i) => (
                 <button
@@ -905,11 +1093,16 @@ export function Studio() {
                   onClick={() => {
                     clearSelection();
                     selectLayer(l.id);
-                    document.querySelector("aside")?.scrollTo(0, 0);
+                    if (matchMedia("(max-width: 760px)").matches) {
+                      setSetupOpen(true);
+                      requestAnimationFrame(() => setup.current?.scrollIntoView({ block: "start" }));
+                    } else {
+                      setup.current?.scrollTo(0, 0);
+                    }
                   }}
                 />
               ))}
-            {chosen && !locked && !selecting && (
+            {!presenting && chosen && !locked && !selecting && (
               <Handles
                 key={chosen.id}
                 layer={chosen}
@@ -919,11 +1112,11 @@ export function Studio() {
                 preview={setPreview}
               />
             )}
-          </div>
+          </div>}
         </div>
         <footer>
           <span>
-            Page {book.page + 1} of {pdf?.count || book.pages.length} · {layers.length}{" "}
+            Page {book.page + 1} of {book.pages.length} · {layers.length}{" "}
             {layers.length === 1 ? "answer" : "answers"}
           </span>
           {state?.group && <span>{status}</span>}

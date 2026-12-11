@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { readFile } from "node:fs/promises";
+import { degrees, PDFDocument } from "pdf-lib";
 
 async function accessible(page: Page) {
   const results = await new AxeBuilder({ page }).analyze();
@@ -269,11 +271,24 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   await laptop.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(ink).toHaveCount(1);
   await expect(laptop.getByText("Saved on this device")).toBeVisible();
+  const boardDownload = laptop.waitForEvent("download");
+  await laptop.getByRole("button", { name: "Export board PDF" }).click();
+  const boardFile = await boardDownload;
+  expect(boardFile.suggestedFilename()).toBe("PaperPilot-board.pdf");
+  const boardPdf = await PDFDocument.load(await readFile((await boardFile.path())!));
+  expect(boardPdf.getPages().map((p) => p.getSize())).toEqual([
+    { width: 900, height: 1200 }, { width: 900, height: 1200 },
+  ]);
   laptop.on("dialog", (dialog) => dialog.accept());
   traffic.length = 0;
   const chooser = laptop.waitForEvent("filechooser");
   await laptop.getByRole("button", { name: "Open PDF" }).click();
-  await (await chooser).setFiles("assets/sample/decimals.pdf");
+  const sample = await PDFDocument.load(await readFile("assets/sample/decimals.pdf"));
+  sample.getPage(1).setRotation(degrees(90));
+  sample.getPage(1).setCropBox(15, 20, 570, 760);
+  await (await chooser).setFiles({
+    name: "decimals.pdf", mimeType: "application/pdf", buffer: Buffer.from(await sample.save()),
+  });
   const title = laptop.getByRole("heading", { name: "decimals.pdf" });
   const alert = laptop.getByRole("alert");
   await expect(title.or(alert).first()).toBeVisible({ timeout: 15000 });
@@ -328,7 +343,8 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
             : ["commandId", "epoch", "group", "type"],
       );
     } else if (!item.startsWith("GET blob:")) {
-      expect(item).toMatch(/^GET https:\/\/127\.0\.0\.1:18443\/assets\/[\w.-]+ $/);
+      expect(item.startsWith(`GET ${baseURL}/assets/`)).toBe(true);
+      expect(item.slice(`GET ${baseURL}/assets/`.length)).toMatch(/^[\w.-]+ $/);
     }
     expect(item).not.toMatch(/decimals\.pdf|%PDF|Adding decimals/i);
   }
@@ -387,8 +403,27 @@ test("two clients send a decimal to the board and a private PDF box over TLS", a
   await expect(laptop.getByText("Paper aligned")).toBeVisible();
   await laptop.screenshot({ path: info.outputPath("reuse.png") });
   await expect(laptop.getByText("Saved on this device")).toBeVisible();
+  await laptop.getByRole("button", { name: "Next PDF page" }).click();
+  await expect(laptop.locator(".page canvas")).toHaveCount(1);
+  await expect(ink).toHaveCount(0);
+  const rotated = (await paper.boundingBox())!;
+  expect(rotated.width / rotated.height).toBeCloseTo(760 / 570, 2);
+  await laptop.getByRole("button", { name: "Start ink" }).click();
+  await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
+  await expect(laptop.getByRole("button", { name: "Select area" })).toBeDisabled();
+  await phone.evaluate(() => (window as any).write(560));
+  await expect(ink).toHaveCount(1);
+  // A page change explicitly finishes this group and waits for its durable copy.
+  await laptop.getByRole("button", { name: "Previous PDF page" }).click();
+  await expect(laptop.getByRole("navigation", { name: "PDF pages" })).toContainText("Page 1 of 2");
+  await expect(ink).toHaveCount(2);
+  await expect(laptop.getByText("Saved on this device")).toBeVisible();
   await laptop.reload();
   await expect(laptop.locator(".page canvas")).toHaveCount(1);
+  await expect(ink).toHaveCount(2);
+  await laptop.getByRole("button", { name: "Next PDF page" }).click();
+  await expect(ink).toHaveCount(1);
+  await laptop.getByRole("button", { name: "Previous PDF page" }).click();
   await expect(ink).toHaveCount(2);
   await laptop.getByRole("button", { name: "Start ink" }).click();
   await expect(laptop.getByRole("status")).toHaveText("Ready · Write now");
